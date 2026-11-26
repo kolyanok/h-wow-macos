@@ -1,0 +1,9 @@
+.DS_Store
+._*
+*.app/
+*.zip
+*.o
+build/
+*.log
+*-inspect.json
+speed-diagnostic.json

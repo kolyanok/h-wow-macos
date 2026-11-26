@@ -1,0 +1,3140 @@
+{
+  "schemaVersion": 1,
+  "catalogVersion": "0.9.1",
+  "dataNotes": "31 точка Forever и 68 записей Midnight: 33 транспортные точки, 34 городские и обзорные точки по TDB1210.26091, историческая точка острова ГМ с отключённым переходом. Телепорт доступен в пределах текущей карты. Новые точки в игре не проверялись.",
+  "locations": [
+    {
+      "id": "stormwind",
+      "name": "Штормград",
+      "aliases": [
+        "Stormwind",
+        "SW"
+      ],
+      "category": "Столицы",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -8833.38,
+      "y": 628.628,
+      "z": 94.0066,
+      "description": "Столица Альянса в Элвиннском лесу.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L990",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 954,
+        "liveGameVerified": false,
+        "sourceName": "Stormwind"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "ironforge",
+      "name": "Стальгорн",
+      "aliases": [
+        "Ironforge",
+        "IF"
+      ],
+      "category": "Столицы",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -4918.88,
+      "y": -940.406,
+      "z": 501.564,
+      "description": "Столица дворфов и гномов в Дун Мороге.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L543",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 507,
+        "liveGameVerified": false,
+        "sourceName": "Ironforge"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "darnassus",
+      "name": "Дарнас",
+      "aliases": [
+        "Darnassus"
+      ],
+      "category": "Столицы",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": 9949.56,
+      "y": 2284.21,
+      "z": 1341.4,
+      "description": "Столица ночных эльфов на Тельдрассиле.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L288",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 252,
+        "liveGameVerified": false,
+        "sourceName": "Darnassus"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "orgrimmar",
+      "name": "Оргриммар",
+      "aliases": [
+        "Orgrimmar",
+        "Орг"
+      ],
+      "category": "Столицы",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": 1629.85,
+      "y": -4373.64,
+      "z": 31.5573,
+      "description": "Столица Орды в Дуротаре.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L739",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 703,
+        "liveGameVerified": false,
+        "sourceName": "Orgrimmar"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "thunder-bluff",
+      "name": "Громовой Утёс",
+      "aliases": [
+        "Thunder Bluff",
+        "Громовой Утес",
+        "TB"
+      ],
+      "category": "Столицы",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": -1277.37,
+      "y": 124.804,
+      "z": 131.287,
+      "description": "Столица тауренов в Мулгоре.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L1248",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 1212,
+        "liveGameVerified": false,
+        "sourceName": "ThunderBluff"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "undercity",
+      "name": "Подгород",
+      "aliases": [
+        "Undercity",
+        "UC"
+      ],
+      "category": "Столицы",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": 1584.14,
+      "y": 240.308,
+      "z": -52.1534,
+      "description": "Столица Отрёкшихся под руинами Лордерона.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L1299",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 1263,
+        "liveGameVerified": false,
+        "sourceName": "Undercity"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "booty-bay",
+      "name": "Пиратская Бухта",
+      "aliases": [
+        "Booty Bay",
+        "BootyBay",
+        "BB"
+      ],
+      "category": "Города",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -14297.2,
+      "y": 530.993,
+      "z": 8.77916,
+      "description": "Нейтральный город в Тернистой долине. Для рейса в Кабестан выбери отдельную точку «Пиратская Бухта — у причала».",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L184",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 148,
+        "liveGameVerified": false,
+        "sourceName": "BootyBay"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "ratchet",
+      "name": "Кабестан",
+      "aliases": [
+        "Ratchet"
+      ],
+      "category": "Города",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": -956.664,
+      "y": -3754.71,
+      "z": 5.33239,
+      "description": "Нейтральный город в Степях. Для рейса в Пиратскую Бухту выбери отдельную точку «Кабестан — у причала».",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L768",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 732,
+        "liveGameVerified": false,
+        "sourceName": "Ratchet"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "gadgetzan",
+      "name": "Прибамбасск",
+      "aliases": [
+        "Gadgetzan",
+        "Гаджетзан"
+      ],
+      "category": "Города",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": -7177.15,
+      "y": -3785.34,
+      "z": 8.36981,
+      "description": "Нейтральный гоблинский город в Танарисе.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L446",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 410,
+        "liveGameVerified": false,
+        "sourceName": "Gadgetzan"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "everlook",
+      "name": "Круговзор",
+      "aliases": [
+        "Everlook"
+      ],
+      "category": "Города",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": 6725.69,
+      "y": -4619.44,
+      "z": 720.909,
+      "description": "Нейтральный гоблинский город в Зимних Ключах.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L381",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 345,
+        "liveGameVerified": false,
+        "sourceName": "Everlook"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "auberdine",
+      "name": "Аубердин",
+      "aliases": [
+        "Auberdine"
+      ],
+      "category": "Города",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": 6501.4,
+      "y": 481.607,
+      "z": 6.27062,
+      "description": "Город Альянса на Тёмных берегах. Точка в городе, не на посадочном пирсе.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L96",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 60,
+        "liveGameVerified": false,
+        "sourceName": "Auberdine"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "menethil-harbor",
+      "name": "Гавань Менетилов",
+      "aliases": [
+        "Menethil Harbor",
+        "Menethil Harbour"
+      ],
+      "category": "Города",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -3769.32,
+      "y": -744.26,
+      "z": 8.01027,
+      "description": "Порт Альянса в Болотине. Точка в городе, не на посадочном пирсе.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L651",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 615,
+        "liveGameVerified": false,
+        "sourceName": "MenethilHarbor"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "theramore",
+      "name": "Терамор",
+      "aliases": [
+        "Theramore",
+        "Theramore Isle"
+      ],
+      "category": "Города",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": -3641.3,
+      "y": -4358.93,
+      "z": 8.35467,
+      "description": "Город Альянса в Пылевых топях. Точка в городе, не на посадочном пирсе.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L1157",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 1121,
+        "liveGameVerified": false,
+        "sourceName": "Theramore"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "durotar-zeppelin",
+      "name": "Оргриммар: башня дирижаблей",
+      "aliases": [
+        "Durotar Zeppelin",
+        "DurotarZeppelin",
+        "Оргриммар дирижабль"
+      ],
+      "category": "Транспорт",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": 1340.98,
+      "y": -4638.58,
+      "z": 53.5445,
+      "description": "Башня дирижаблей в Дуротаре, у Оргриммара. Классическая точка на башне.",
+      "route": "Дирижабли Орды: Подгород и Гром'гол. Для смены континента дождитесь транспорта и сядьте на него.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L345",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 309,
+        "liveGameVerified": false,
+        "sourceName": "DurotarZeppelin"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "tirisfal-zeppelin",
+      "name": "Подгород: башня дирижаблей",
+      "aliases": [
+        "Tirisfal Glades Zeppelin",
+        "TirisfalGladesZeppelin",
+        "Подгород дирижабль"
+      ],
+      "category": "Транспорт",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": 2063.35,
+      "y": 273.607,
+      "z": 94.1076,
+      "description": "Башня дирижаблей в Тирисфальских лесах, у Подгорода. Классическая точка на башне.",
+      "route": "Дирижабли Орды: Оргриммар и Гром'гол. Для смены континента дождитесь транспорта и сядьте на него.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L1260",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 1224,
+        "liveGameVerified": false,
+        "sourceName": "TirisfalGladesZeppelin"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "crossroads",
+      "name": "Перекрёсток",
+      "aliases": [
+        "The Crossroads",
+        "Crossroads",
+        "Перекресток"
+      ],
+      "category": "Города",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": -452.84,
+      "y": -2650.76,
+      "z": 95.5209,
+      "description": "Поселение Орды в Степях.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L1065",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 1029,
+        "liveGameVerified": false,
+        "sourceName": "TheCrossroads"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "goldshire",
+      "name": "Златоземье",
+      "aliases": [
+        "Goldshire"
+      ],
+      "category": "Города",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -9448.55,
+      "y": 68.236,
+      "z": 56.3225,
+      "description": "Поселение Альянса в Элвиннском лесу.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L471",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 435,
+        "liveGameVerified": false,
+        "sourceName": "Goldshire"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "darkshire",
+      "name": "Темнолесье",
+      "aliases": [
+        "Darkshire"
+      ],
+      "category": "Города",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -10573,
+      "y": -1182.51,
+      "z": 28.0148,
+      "description": "Поселение Альянса в Сумеречном лесу.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L284",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 248,
+        "liveGameVerified": false,
+        "sourceName": "Darkshire"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "lakeshire",
+      "name": "Приозерье",
+      "aliases": [
+        "Lakeshire"
+      ],
+      "category": "Города",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -9266.59,
+      "y": -2188.77,
+      "z": 64.0892,
+      "description": "Поселение Альянса в Красногорье.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L592",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 556,
+        "liveGameVerified": false,
+        "sourceName": "Lakeshire"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "brill",
+      "name": "Брилл",
+      "aliases": [
+        "Brill"
+      ],
+      "category": "Города",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": 2259.25,
+      "y": 290.43,
+      "z": 34.1137,
+      "description": "Поселение Отрёкшихся в Тирисфальских лесах.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L203",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 167,
+        "liveGameVerified": false,
+        "sourceName": "Brill"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "tarren-mill",
+      "name": "Мельница Таррен",
+      "aliases": [
+        "Tarren Mill",
+        "TarrenMill"
+      ],
+      "category": "Города",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -34.1467,
+      "y": -923.366,
+      "z": 54.5576,
+      "description": "Поселение Орды в предгорьях Хилсбрада.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L1019",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 983,
+        "liveGameVerified": false,
+        "sourceName": "TarrenMill"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "cenarion-hold",
+      "name": "Крепость Кенария",
+      "aliases": [
+        "Cenarion Hold",
+        "CenarionHold"
+      ],
+      "category": "Города",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": -6818.09,
+      "y": 733.814,
+      "z": 41.5661,
+      "description": "Опорный пункт Круга Кенария в Силитусе.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L236",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 200,
+        "liveGameVerified": false,
+        "sourceName": "CenarionHold"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "nighthaven",
+      "name": "Ночная Гавань",
+      "aliases": [
+        "Nighthaven",
+        "Moonglade"
+      ],
+      "category": "Города",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": 7966.85,
+      "y": -2491.04,
+      "z": 487.734,
+      "description": "Поселение в Лунной поляне.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L707",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 671,
+        "liveGameVerified": false,
+        "sourceName": "Nighthaven"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "gromgol",
+      "name": "Лагерь Гром'гол",
+      "aliases": [
+        "Grom'gol Base Camp",
+        "Gromgol",
+        "Grom'gol"
+      ],
+      "category": "Города",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -12388.9,
+      "y": 172.578,
+      "z": 2.83358,
+      "description": "Поселение Орды в Тернистой долине. Точка в лагере, не на башне дирижаблей.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L485",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 449,
+        "liveGameVerified": false,
+        "sourceName": "GromgolBaseCamp"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "gm-island",
+      "name": "Остров ГМ",
+      "aliases": [
+        "GM Island",
+        "GMIsland",
+        "GM остров"
+      ],
+      "category": "Особые места",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": 16226.2,
+      "y": 16257,
+      "z": 13.2022,
+      "description": "Служебный остров на карте Калимдора; классическая точка GM Island.",
+      "sourceURL": "https://github.com/azerothcore/azerothcore-wotlk/blob/master/data/sql/base/db_world/game_tele.sql#L460",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "AzerothCore",
+        "table": "game_tele",
+        "sourceEntryID": 424,
+        "liveGameVerified": false,
+        "sourceName": "GMIsland"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "zephras-windshapers-dock",
+      "name": "Зефрис — дирижабль в Мулгор",
+      "aliases": [
+        "Остров Зефрис",
+        "Zephras Isle",
+        "Валанаар",
+        "Valanaar",
+        "Windshapers Dock",
+        "Windshapers Dockmaster",
+        "выход с Зефриса",
+        "Калимдор",
+        "Mulgore Skycutter",
+        "выход с острова",
+        "воздушный корабль",
+        "покинуть Зефрис",
+        "уехать с Зефриса"
+      ],
+      "category": "Транспорт",
+      "mapID": 2991,
+      "mapName": "Остров Зефрис",
+      "x": 1962.17,
+      "y": 1009.23,
+      "z": 662.981,
+      "description": "Западный причал на южном краю Валанаара. Здесь садятся на рейс в Мулгор, Калимдор. Точка причала из указания стражника; дождитесь дирижабля и поднимитесь на борт.",
+      "route": "Зефрис ↔ Мулгор",
+      "provenance": {
+        "type": "captured_guard_poi",
+        "line": 10,
+        "poiID": 8800,
+        "verifiedBuild": 70205,
+        "corroboratingClientBuild": 70938,
+        "transportPathID": 11457,
+        "clientStopID": 174752,
+        "note": "Stationary dock point, not moving ship origin.",
+        "sourceFile": "2026_10_04_05_world_forever_gossip_poi.sql"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "zephras-high-order-dock",
+      "name": "Зефрис — дирижабль в Даларан",
+      "aliases": [
+        "Остров Зефрис",
+        "Zephras Isle",
+        "Валанаар",
+        "Valanaar",
+        "High Order Dockmaster",
+        "High Order Dock",
+        "выход с Зефриса",
+        "Восточные королевства",
+        "Dalaran Skycutter",
+        "выход с острова",
+        "воздушный корабль",
+        "покинуть Зефрис",
+        "уехать с Зефриса"
+      ],
+      "category": "Транспорт",
+      "mapID": 2991,
+      "mapName": "Остров Зефрис",
+      "x": 1867.4442,
+      "y": 578.3019,
+      "z": 644.1792,
+      "description": "Крайний юго-восточный причал Валанаара, у распорядителя Высшего ордена. Рейс ведёт к Даларану в Восточных королевствах. Дождитесь дирижабля и поднимитесь на борт.",
+      "route": "Зефрис ↔ Даларан",
+      "provenance": {
+        "type": "captured_stationary_dockmaster_spawn",
+        "line": 9104,
+        "npcID": 275269,
+        "verifiedBuild": 70124,
+        "corroboratingClientBuild": 70938,
+        "transportPathID": 11398,
+        "clientStopID": 175202,
+        "note": "Stationary dockmaster position, not moving ship origin.",
+        "sourceFile": "2026_10_01_03_world_forever_sniff.sql"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "mulgore-zephras-dock",
+      "name": "Мулгор — дирижабль на Зефрис",
+      "aliases": [
+        "Mulgore",
+        "Skywatcher Plateau",
+        "Skywatch Plateau",
+        "Brix Xizzix",
+        "Брикс",
+        "Зефрис",
+        "Калимдор",
+        "Плато звездочетов"
+      ],
+      "category": "Транспорт",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": -785.7986,
+      "y": 366.099,
+      "z": 190.1047,
+      "description": "Причал на Плато звездочетов в северо-западном Мулгоре, рядом с гоблином Brix Xizzix. Здесь садятся на обратный рейс на Зефрис.",
+      "route": "Зефрис ↔ Мулгор",
+      "provenance": {
+        "type": "captured_stationary_npc_spawn",
+        "line": 586,
+        "npcID": 262502,
+        "verifiedBuild": 70170,
+        "corroboratingClientBuild": 70938,
+        "transportPathID": 11457,
+        "clientStopID": 174802,
+        "note": "Stationary NPC16.5yards from ship stop, not moving ship origin.",
+        "areaID": 17045,
+        "areaNameSource": "AreaTable.db2 ruRU70938: ID17045 SkywatcherPlateau = Плато звездочетов",
+        "sourceFile": "2026_10_03_00_world_forever_sniff_maps.sql"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "dalaran-zephras-dock",
+      "name": "Даларан — дирижабль на Зефрис",
+      "aliases": [
+        "Dalaran",
+        "Lordamere Lake",
+        "озеро Лордамер",
+        "Arcanist Laurain",
+        "Лорейн",
+        "Зефрис",
+        "Восточные королевства"
+      ],
+      "category": "Транспорт",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": 531.1424,
+      "y": 417.283,
+      "z": 110.0885,
+      "description": "Причал у Даларана на озере Лордамер, рядом с Arcanist Laurain. Здесь садятся на обратный рейс на Зефрис.",
+      "route": "Зефрис ↔ Даларан",
+      "provenance": {
+        "type": "captured_stationary_dockmaster_spawn",
+        "line": 169,
+        "npcID": 256306,
+        "verifiedBuild": 70170,
+        "corroboratingClientBuild": 70938,
+        "transportPathID": 11398,
+        "clientStopID": 175848,
+        "note": "Stationary dockmaster15.6yards from ship stop, not moving ship origin.",
+        "sourceFile": "2026_10_03_00_world_forever_sniff_maps.sql"
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "ratchet-boat-dock",
+      "name": "Кабестан — у причала",
+      "aliases": [
+        "Ratchet",
+        "Кабестан",
+        "Wharfmaster Dizzywig",
+        "Диззиг"
+      ],
+      "category": "Транспорт",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": -985.599,
+      "y": -3796.71,
+      "z": 5.20934,
+      "description": "Неподвижная точка у смотрителя пристани. Отсюда дойди до трапа и дождись корабля; это берег, а не координаты движущегося судна.",
+      "route": "Кабестан ↔ Пиратская Бухта. Континент меняется во время обычной поездки на корабле.",
+      "provenance": {
+        "type": "stationary_npc_spawn",
+        "project": "VMaNGOS baseline db13b49dc",
+        "sourceFile": "2026_09_27_00_world_forever_baseline_01.sql",
+        "sourceLine": 2090,
+        "npcID": 3453,
+        "corroboratingClientBuild": 70938,
+        "transportPathID": 241,
+        "liveGameVerified": false
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "booty-bay-boat-dock",
+      "name": "Пиратская Бухта — у причала",
+      "aliases": [
+        "Booty Bay",
+        "BootyBay",
+        "Пиратская Бухта",
+        "Wharfmaster Lozgil",
+        "Лозгил"
+      ],
+      "category": "Транспорт",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -14298.2,
+      "y": 539.636,
+      "z": 8.9337,
+      "description": "Неподвижная точка у смотрителя пристани. Отсюда дойди до трапа и дождись корабля; это берег, а не координаты движущегося судна.",
+      "route": "Кабестан ↔ Пиратская Бухта. Континент меняется во время обычной поездки на корабле.",
+      "provenance": {
+        "type": "stationary_npc_spawn",
+        "project": "VMaNGOS baseline db13b49dc",
+        "sourceFile": "2026_09_27_00_world_forever_baseline_01.sql",
+        "sourceLine": 2089,
+        "npcID": 4631,
+        "corroboratingClientBuild": 70938,
+        "transportPathID": 241,
+        "liveGameVerified": false
+      },
+      "clientFamilies": [
+        "forever"
+      ]
+    },
+    {
+      "id": "midnight-dornogal-stormwind",
+      "name": "Дорногал — портал в Штормград",
+      "aliases": [
+        "Dornogal",
+        "Isle of Dorn",
+        "Foundation Hall",
+        "Остров Дорн",
+        "Зал Основания",
+        "выход с Дорна",
+        "Dorn",
+        "выход с острова Дорн",
+        "покинуть Дорн",
+        "Каз Алгар",
+        "Khaz Algar"
+      ],
+      "category": "Порталы",
+      "mapID": 2552,
+      "mapName": "Каз Алгар",
+      "x": 2982.55,
+      "y": -2398.03,
+      "z": 266.245,
+      "description": "Стационарный портал: Дорногал, остров Дорн. После перехода к точке взаимодействуй с порталом. Для Альянса. Доступ может зависеть от заданий и фазы мира.",
+      "route": "Дорногал, остров Дорн → Штормград. Переход между картами выполняет сам портал.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 2826,
+        "table": "gameobject",
+        "entry": 428728,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 56421,
+        "guid": 10000235,
+        "phaseID": 0,
+        "spawnRole": "stationary_spellcaster_gameobject"
+      },
+      "faction": "Alliance"
+    },
+    {
+      "id": "midnight-dornogal-orgrimmar",
+      "name": "Дорногал — портал в Оргриммар",
+      "aliases": [
+        "Dornogal",
+        "Isle of Dorn",
+        "Foundation Hall",
+        "Остров Дорн",
+        "Зал Основания",
+        "выход с Дорна",
+        "Dorn",
+        "выход с острова Дорн",
+        "покинуть Дорн",
+        "Каз Алгар",
+        "Khaz Algar"
+      ],
+      "category": "Порталы",
+      "mapID": 2552,
+      "mapName": "Каз Алгар",
+      "x": 2918.69,
+      "y": -2334.54,
+      "z": 266.245,
+      "description": "Стационарный портал: Дорногал, остров Дорн. После перехода к точке взаимодействуй с порталом. Для Орды. Доступ может зависеть от заданий и фазы мира.",
+      "route": "Дорногал, остров Дорн → Оргриммар. Переход между картами выполняет сам портал.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 2826,
+        "table": "gameobject",
+        "entry": 428729,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 56421,
+        "guid": 10000236,
+        "phaseID": 0,
+        "spawnRole": "stationary_spellcaster_gameobject"
+      },
+      "faction": "Horde"
+    },
+    {
+      "id": "midnight-valdrakken-stormwind",
+      "name": "Вальдраккен — портал в Штормград",
+      "aliases": [
+        "Valdrakken",
+        "Dragon Isles",
+        "Драконьи острова"
+      ],
+      "category": "Порталы",
+      "mapID": 2444,
+      "mapName": "Драконьи острова",
+      "x": 245.458,
+      "y": -1068.12,
+      "z": 870.789,
+      "description": "Стационарный портал: Вальдраккен. После перехода к точке взаимодействуй с порталом. Для Альянса. Доступ может зависеть от заданий и фазы мира.",
+      "route": "Вальдраккен → Штормград. Переход между картами выполняет сам портал.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 2825,
+        "table": "gameobject",
+        "entry": 376417,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 48317,
+        "guid": 9000352,
+        "phaseID": 0,
+        "spawnRole": "stationary_spellcaster_gameobject"
+      },
+      "faction": "Alliance"
+    },
+    {
+      "id": "midnight-valdrakken-orgrimmar",
+      "name": "Вальдраккен — портал в Оргриммар",
+      "aliases": [
+        "Valdrakken",
+        "Dragon Isles",
+        "Драконьи острова"
+      ],
+      "category": "Порталы",
+      "mapID": 2444,
+      "mapName": "Драконьи острова",
+      "x": 278.944,
+      "y": -1021.55,
+      "z": 870.788,
+      "description": "Стационарный портал: Вальдраккен. После перехода к точке взаимодействуй с порталом. Для Орды. Доступ может зависеть от заданий и фазы мира.",
+      "route": "Вальдраккен → Оргриммар. Переход между картами выполняет сам портал.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 2825,
+        "table": "gameobject",
+        "entry": 376418,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 48317,
+        "guid": 9000353,
+        "phaseID": 0,
+        "spawnRole": "stationary_spellcaster_gameobject"
+      },
+      "faction": "Horde"
+    },
+    {
+      "id": "midnight-oribos-stormwind",
+      "name": "Орибос — портал в Штормград",
+      "aliases": [
+        "Oribos",
+        "Shadowlands",
+        "Тёмные Земли"
+      ],
+      "category": "Порталы",
+      "mapID": 2222,
+      "mapName": "Тёмные Земли",
+      "x": -1809.13,
+      "y": 1537.99,
+      "z": 5274.52,
+      "description": "Стационарный портал: Орибос. После перехода к точке взаимодействуй с порталом. Для Альянса. Доступ может зависеть от заданий и фазы мира.",
+      "route": "Орибос → Штормград. Переход между картами выполняет сам портал.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 2823,
+        "table": "gameobject",
+        "entry": 353823,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 41488,
+        "guid": 500405,
+        "phaseID": 0,
+        "spawnRole": "stationary_spellcaster_gameobject"
+      },
+      "faction": "Alliance"
+    },
+    {
+      "id": "midnight-oribos-orgrimmar",
+      "name": "Орибос — портал в Оргриммар",
+      "aliases": [
+        "Oribos",
+        "Shadowlands",
+        "Тёмные Земли"
+      ],
+      "category": "Порталы",
+      "mapID": 2222,
+      "mapName": "Тёмные Земли",
+      "x": -1858.72,
+      "y": 1538.27,
+      "z": 5274.75,
+      "description": "Стационарный портал: Орибос. После перехода к точке взаимодействуй с порталом. Для Орды. Доступ может зависеть от заданий и фазы мира.",
+      "route": "Орибос → Оргриммар. Переход между картами выполняет сам портал.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 2823,
+        "table": "gameobject",
+        "entry": 353822,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 41488,
+        "guid": 500408,
+        "phaseID": 0,
+        "spawnRole": "stationary_spellcaster_gameobject"
+      },
+      "faction": "Horde"
+    },
+    {
+      "id": "midnight-boralus-stormwind",
+      "name": "Боралус — портал в Штормград",
+      "aliases": [
+        "Boralus",
+        "Kul Tiras",
+        "Кул-Тирас"
+      ],
+      "category": "Порталы",
+      "mapID": 1643,
+      "mapName": "Кул-Тирас",
+      "x": 1132.65,
+      "y": -524.608,
+      "z": 17.5329,
+      "description": "Стационарный портал: Боралус. После перехода к точке взаимодействуй с порталом. Для Альянса. Видимость зависит от сюжетной фазы персонажа.",
+      "route": "Боралус → Штормград. Переход между картами выполняет сам портал.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 2823,
+        "table": "gameobject",
+        "entry": 293552,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 41488,
+        "guid": 500404,
+        "phaseID": 11725,
+        "spawnRole": "stationary_spellcaster_gameobject"
+      },
+      "faction": "Alliance"
+    },
+    {
+      "id": "midnight-azsuna-stormwind",
+      "name": "Азсуна — портал в Штормград",
+      "aliases": [
+        "Azsuna",
+        "Broken Isles",
+        "Расколотые острова"
+      ],
+      "category": "Порталы",
+      "mapID": 1220,
+      "mapName": "Расколотые острова",
+      "x": -13.4931,
+      "y": 6756.61,
+      "z": 53.5135,
+      "description": "Стационарный портал: Азсуна. После перехода к точке взаимодействуй с порталом. Для Альянса. Доступ может зависеть от заданий и фазы мира.",
+      "route": "Азсуна → Штормград. Переход между картами выполняет сам портал.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 2823,
+        "table": "gameobject",
+        "entry": 325979,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 41488,
+        "guid": 500406,
+        "phaseID": 0,
+        "spawnRole": "stationary_spellcaster_gameobject"
+      },
+      "faction": "Alliance"
+    },
+    {
+      "id": "midnight-caverns-stormwind",
+      "name": "Пещеры Времени — портал в Штормград",
+      "aliases": [
+        "Caverns of Time",
+        "Tanaris",
+        "Танарис"
+      ],
+      "category": "Порталы",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": -8153.49,
+      "y": -4816.87,
+      "z": 35.7903,
+      "description": "Стационарный портал: Пещеры Времени. После перехода к точке взаимодействуй с порталом. Для Альянса. Доступ может зависеть от заданий и фазы мира.",
+      "route": "Пещеры Времени → Штормград. Переход между картами выполняет сам портал.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 2823,
+        "table": "gameobject",
+        "entry": 334109,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 41488,
+        "guid": 500402,
+        "phaseID": 0,
+        "spawnRole": "stationary_spellcaster_gameobject"
+      },
+      "faction": "Alliance"
+    },
+    {
+      "id": "midnight-caverns-orgrimmar",
+      "name": "Пещеры Времени — портал в Оргриммар",
+      "aliases": [
+        "Caverns of Time",
+        "Tanaris",
+        "Танарис"
+      ],
+      "category": "Порталы",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": -8153.08,
+      "y": -4808.2,
+      "z": 36.6225,
+      "description": "Стационарный портал: Пещеры Времени. После перехода к точке взаимодействуй с порталом. Для Орды. Доступ может зависеть от заданий и фазы мира.",
+      "route": "Пещеры Времени → Оргриммар. Переход между картами выполняет сам портал.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 2823,
+        "table": "gameobject",
+        "entry": 334110,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 41488,
+        "guid": 500407,
+        "phaseID": 0,
+        "spawnRole": "stationary_spellcaster_gameobject"
+      },
+      "faction": "Horde"
+    },
+    {
+      "id": "midnight-jade-forest-stormwind",
+      "name": "Нефритовый лес — портал в Штормград",
+      "aliases": [
+        "Jade Forest",
+        "Pawdon Village",
+        "Pandaria",
+        "Пандария",
+        "Деревня Лапы"
+      ],
+      "category": "Порталы",
+      "mapID": 870,
+      "mapName": "Пандария",
+      "x": -311.655,
+      "y": -1776.63,
+      "z": 62.6705,
+      "description": "Стационарный портал: Нефритовый лес. После перехода к точке взаимодействуй с порталом. Для Альянса. Доступ может зависеть от заданий и фазы мира.",
+      "route": "Нефритовый лес → Штормград. Переход между картами выполняет сам портал.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 2823,
+        "table": "gameobject",
+        "entry": 210805,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 41488,
+        "guid": 500401,
+        "phaseID": 0,
+        "spawnRole": "stationary_spellcaster_gameobject"
+      },
+      "faction": "Alliance"
+    },
+    {
+      "id": "midnight-exodar-stormwind",
+      "name": "Экзодар — портал в Штормград",
+      "aliases": [
+        "Exodar",
+        "Azuremyst Isle",
+        "Остров Лазурной Дымки"
+      ],
+      "category": "Порталы",
+      "mapID": 530,
+      "mapName": "Запределье / Экзодар",
+      "x": -4053.03,
+      "y": -11577.2,
+      "z": -138.585,
+      "description": "Стационарный портал: Экзодар. После перехода к точке взаимодействуй с порталом. Для Альянса. Доступ может зависеть от заданий и фазы мира.",
+      "route": "Экзодар → Штормград. Переход между картами выполняет сам портал.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 2823,
+        "table": "gameobject",
+        "entry": 325983,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 41488,
+        "guid": 500403,
+        "phaseID": 0,
+        "spawnRole": "stationary_spellcaster_gameobject"
+      },
+      "faction": "Alliance"
+    },
+    {
+      "id": "midnight-shattrath-stormwind",
+      "name": "Шаттрат — портал в Штормград",
+      "aliases": [
+        "Shattrath",
+        "Outland",
+        "Запределье"
+      ],
+      "category": "Порталы",
+      "mapID": 530,
+      "mapName": "Запределье / Экзодар",
+      "x": -1894.19,
+      "y": 5387.94,
+      "z": -12.4283,
+      "description": "Стационарный портал: Шаттрат. После перехода к точке взаимодействуй с порталом. Для Альянса. Доступ может зависеть от заданий и фазы мира.",
+      "route": "Шаттрат → Штормград. Переход между картами выполняет сам портал.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 2815,
+        "table": "gameobject",
+        "entry": 183325,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 0,
+        "guid": 83,
+        "phaseID": 0,
+        "spawnRole": "stationary_spellcaster_gameobject"
+      },
+      "faction": "Alliance"
+    },
+    {
+      "id": "midnight-shattrath-orgrimmar",
+      "name": "Шаттрат — портал в Оргриммар",
+      "aliases": [
+        "Shattrath",
+        "Outland",
+        "Запределье"
+      ],
+      "category": "Порталы",
+      "mapID": 530,
+      "mapName": "Запределье / Экзодар",
+      "x": -1899.45,
+      "y": 5393.01,
+      "z": -12.4283,
+      "description": "Стационарный портал: Шаттрат. После перехода к точке взаимодействуй с порталом. Для Орды. Доступ может зависеть от заданий и фазы мира.",
+      "route": "Шаттрат → Оргриммар. Переход между картами выполняет сам портал.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 2815,
+        "table": "gameobject",
+        "entry": 183323,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 0,
+        "guid": 24167,
+        "phaseID": 0,
+        "spawnRole": "stationary_spellcaster_gameobject"
+      },
+      "faction": "Horde"
+    },
+    {
+      "id": "midnight-darkportal-stormwind",
+      "name": "Запределье: Тёмный портал — в Штормград",
+      "aliases": [
+        "Dark Portal",
+        "Hellfire Peninsula",
+        "Полуостров Адского Пламени"
+      ],
+      "category": "Порталы",
+      "mapID": 530,
+      "mapName": "Запределье / Экзодар",
+      "x": -274.991,
+      "y": 931.889,
+      "z": 84.3797,
+      "description": "Стационарный портал: Тёмный портал со стороны Запределья. После перехода к точке взаимодействуй с порталом. Для Альянса. Доступ может зависеть от заданий и фазы мира.",
+      "route": "Тёмный портал со стороны Запределья → Штормград. Переход между картами выполняет сам портал.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 2823,
+        "table": "gameobject",
+        "entry": 195139,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 41488,
+        "guid": 500409,
+        "phaseID": 0,
+        "spawnRole": "stationary_spellcaster_gameobject"
+      },
+      "faction": "Alliance"
+    },
+    {
+      "id": "midnight-darkportal-orgrimmar",
+      "name": "Запределье: Тёмный портал — в Оргриммар",
+      "aliases": [
+        "Dark Portal",
+        "Hellfire Peninsula",
+        "Полуостров Адского Пламени"
+      ],
+      "category": "Порталы",
+      "mapID": 530,
+      "mapName": "Запределье / Экзодар",
+      "x": -221.974,
+      "y": 931.443,
+      "z": 84.3797,
+      "description": "Стационарный портал: Тёмный портал со стороны Запределья. После перехода к точке взаимодействуй с порталом. Для Орды. Доступ может зависеть от заданий и фазы мира.",
+      "route": "Тёмный портал со стороны Запределья → Оргриммар. Переход между картами выполняет сам портал.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 2823,
+        "table": "gameobject",
+        "entry": 195140,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 41488,
+        "guid": 500410,
+        "phaseID": 0,
+        "spawnRole": "stationary_spellcaster_gameobject"
+      },
+      "faction": "Horde"
+    },
+    {
+      "id": "midnight-stormwind-dornogal",
+      "name": "Штормград — портал в Дорногал",
+      "aliases": [
+        "Stormwind",
+        "Dornogal",
+        "портальная комната",
+        "Башня магов"
+      ],
+      "category": "Порталы",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -9060.79,
+      "y": 886.819,
+      "z": 68.4355,
+      "description": "Стационарный портал: Штормград, комната порталов. После перехода к точке взаимодействуй с порталом. Для Альянса. Видимость зависит от сюжетной фазы персонажа.",
+      "route": "Штормград, комната порталов → Дорногал. Переход между картами выполняет сам портал.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 2826,
+        "table": "gameobject",
+        "entry": 620463,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 65299,
+        "guid": 10001984,
+        "phaseID": 24506,
+        "spawnRole": "stationary_spellcaster_gameobject"
+      },
+      "faction": "Alliance"
+    },
+    {
+      "id": "midnight-ratchet-dock",
+      "name": "Кабестан — корабль в Пиратскую Бухту",
+      "aliases": [
+        "Ratchet",
+        "Калимдор",
+        "Wharfmaster Dizzywig"
+      ],
+      "category": "Порты",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": -985.599,
+      "y": -3796.71,
+      "z": 5.20934,
+      "description": "Неподвижная точка рядом с Wharfmaster Dizzywig у посадки. Дождись корабля и поднимись на борт. Нейтральный маршрут.",
+      "route": "Кабестан ↔ Пиратская Бухта. Продолжи путь на обычном транспорте.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 959,
+        "table": "creature",
+        "entry": 3453,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 0,
+        "guid": 302177,
+        "movementType": 0,
+        "spawnRole": "stationary_dock_npc"
+      },
+      "faction": "Any"
+    },
+    {
+      "id": "midnight-bootybay-dock",
+      "name": "Пиратская Бухта — корабль в Кабестан",
+      "aliases": [
+        "Booty Bay",
+        "Восточные королевства",
+        "Wharfmaster Lozgil"
+      ],
+      "category": "Порты",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -14298.3,
+      "y": 539.635,
+      "z": 8.93383,
+      "description": "Неподвижная точка рядом с Wharfmaster Lozgil у посадки. Дождись корабля и поднимись на борт. Нейтральный маршрут.",
+      "route": "Пиратская Бухта ↔ Кабестан. Продолжи путь на обычном транспорте.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 962,
+        "table": "creature",
+        "entry": 4631,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 0,
+        "guid": 336229,
+        "movementType": 0,
+        "spawnRole": "stationary_dock_npc"
+      },
+      "faction": "Any"
+    },
+    {
+      "id": "midnight-stormwind-boralus-dock",
+      "name": "Штормград — корабль в Боралус",
+      "aliases": [
+        "Stormwind Harbor",
+        "Boralus",
+        "гавань",
+        "Aron Kyleson"
+      ],
+      "category": "Порты",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -8650.25,
+      "y": 1325.23,
+      "z": 5.31655,
+      "description": "Неподвижная точка рядом с Aron Kyleson у посадки. Дождись корабля и поднимись на борт. Маршрут Альянса.",
+      "route": "Штормград ↔ Боралус. Продолжи путь на обычном транспорте.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 969,
+        "table": "creature",
+        "entry": 142641,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 45745,
+        "guid": 850630,
+        "movementType": 0,
+        "spawnRole": "stationary_dock_npc"
+      },
+      "faction": "Alliance"
+    },
+    {
+      "id": "midnight-boralus-stormwind-dock",
+      "name": "Боралус — корабль в Штормград",
+      "aliases": [
+        "Boralus",
+        "Kul Tiras",
+        "Кул-Тирас",
+        "Kate Banks"
+      ],
+      "category": "Порты",
+      "mapID": 1643,
+      "mapName": "Кул-Тирас",
+      "x": 1036.96,
+      "y": -652.144,
+      "z": 6.59823,
+      "description": "Неподвижная точка рядом с Kate Banks у посадки. Дождись корабля и поднимись на борт. Маршрут Альянса.",
+      "route": "Боралус ↔ Штормград. Продолжи путь на обычном транспорте.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 971,
+        "table": "creature",
+        "entry": 142612,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 52393,
+        "guid": 7000254,
+        "movementType": 0,
+        "spawnRole": "stationary_dock_npc"
+      },
+      "faction": "Alliance"
+    },
+    {
+      "id": "midnight-stormwind-northrend-dock",
+      "name": "Штормград — корабль в Нордскол",
+      "aliases": [
+        "Stormwind Harbor",
+        "Northrend",
+        "Borean Tundra",
+        "Leesha Tannerby"
+      ],
+      "category": "Порты",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -8302.65,
+      "y": 1401.96,
+      "z": 5.31355,
+      "description": "Неподвижная точка рядом с Leesha Tannerby у посадки. Дождись корабля и поднимись на борт. Маршрут Альянса.",
+      "route": "Штормград ↔ Крепость Отваги, Борейская тундра. Продолжи путь на обычном транспорте.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 960,
+        "table": "creature",
+        "entry": 26548,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 0,
+        "guid": 313523,
+        "movementType": 0,
+        "spawnRole": "stationary_dock_npc"
+      },
+      "faction": "Alliance"
+    },
+    {
+      "id": "midnight-valiance-stormwind-dock",
+      "name": "Крепость Отваги — корабль в Штормград",
+      "aliases": [
+        "Valiance Keep",
+        "Borean Tundra",
+        "Борейская тундра",
+        "Nelno Copperbeam"
+      ],
+      "category": "Порты",
+      "mapID": 571,
+      "mapName": "Нордскол",
+      "x": 2235.69,
+      "y": 5129.31,
+      "z": 5.42705,
+      "description": "Неподвижная точка рядом с Nelno Copperbeam у посадки. Дождись корабля и поднимись на борт. Маршрут Альянса.",
+      "route": "Крепость Отваги ↔ Штормград. Продолжи путь на обычном транспорте.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 949,
+        "table": "creature",
+        "entry": 26549,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 0,
+        "guid": 112963,
+        "movementType": 0,
+        "spawnRole": "stationary_dock_npc"
+      },
+      "faction": "Alliance"
+    },
+    {
+      "id": "midnight-menethil-valgarde-dock",
+      "name": "Менетил — корабль в Ревущий фьорд",
+      "aliases": [
+        "Menethil Harbor",
+        "Howling Fjord",
+        "Болотина",
+        "Ludin Farrow"
+      ],
+      "category": "Порты",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -3709.51,
+      "y": -575.014,
+      "z": 4.1328,
+      "description": "Неподвижная точка рядом с Ludin Farrow у посадки. Дождись корабля и поднимись на борт. Маршрут Альянса.",
+      "route": "Гавань Менетилов ↔ Валгард, Ревущий фьорд. Продолжи путь на обычном транспорте.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 954,
+        "table": "creature",
+        "entry": 26546,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 0,
+        "guid": 260605,
+        "movementType": 0,
+        "spawnRole": "stationary_dock_npc"
+      },
+      "faction": "Alliance"
+    },
+    {
+      "id": "midnight-valgarde-menethil-dock",
+      "name": "Валгард — корабль в Менетил",
+      "aliases": [
+        "Valgarde",
+        "Howling Fjord",
+        "Ревущий фьорд",
+        "Basil Crowe"
+      ],
+      "category": "Порты",
+      "mapID": 571,
+      "mapName": "Нордскол",
+      "x": 594.461,
+      "y": -5104.74,
+      "z": 5.34373,
+      "description": "Неподвижная точка рядом с Basil Crowe у посадки. Дождись корабля и поднимись на борт. Маршрут Альянса.",
+      "route": "Валгард ↔ Гавань Менетилов. Продолжи путь на обычном транспорте.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 947,
+        "table": "creature",
+        "entry": 26547,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 0,
+        "guid": 88107,
+        "movementType": 0,
+        "spawnRole": "stationary_dock_npc"
+      },
+      "faction": "Alliance"
+    },
+    {
+      "id": "midnight-orgrimmar-borean-zeppelin",
+      "name": "Оргриммар — дирижабль в Нордскол",
+      "aliases": [
+        "Orgrimmar",
+        "Borean Tundra",
+        "Борейская тундра",
+        "Greeb Ramrocket"
+      ],
+      "category": "Дирижабли",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": 1761.23,
+      "y": -4285.36,
+      "z": 133.191,
+      "description": "Неподвижная точка рядом с Greeb Ramrocket у посадки. Дождись дирижабля и поднимись на борт. Маршрут Орды.",
+      "route": "Оргриммар ↔ Крепость Песни Войны, Борейская тундра. Продолжи путь на обычном транспорте.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 960,
+        "table": "creature",
+        "entry": 26537,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 0,
+        "guid": 310944,
+        "movementType": 0,
+        "spawnRole": "stationary_dock_npc"
+      },
+      "faction": "Horde"
+    },
+    {
+      "id": "midnight-warsong-orgrimmar-zeppelin",
+      "name": "Крепость Песни Войны — в Оргриммар",
+      "aliases": [
+        "Warsong Hold",
+        "Borean Tundra",
+        "Борейская тундра",
+        "Nargo Screwbore"
+      ],
+      "category": "Дирижабли",
+      "mapID": 571,
+      "mapName": "Нордскол",
+      "x": 2817.72,
+      "y": 6177.08,
+      "z": 122.207,
+      "description": "Неподвижная точка рядом с Nargo Screwbore у посадки. Дождись дирижабля и поднимись на борт. Маршрут Орды.",
+      "route": "Крепость Песни Войны ↔ Оргриммар. Продолжи путь на обычном транспорте.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 950,
+        "table": "creature",
+        "entry": 26538,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 0,
+        "guid": 125536,
+        "movementType": 0,
+        "spawnRole": "stationary_dock_npc"
+      },
+      "faction": "Horde"
+    },
+    {
+      "id": "midnight-orgrimmar-gromgol-zeppelin",
+      "name": "Оргриммар — дирижабль в Громгол",
+      "aliases": [
+        "Orgrimmar",
+        "Gromgol",
+        "Тернистая долина",
+        "Snurk Bucksquick"
+      ],
+      "category": "Дирижабли",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": 1870.38,
+      "y": -4416.25,
+      "z": 135.316,
+      "description": "Неподвижная точка рядом с Snurk Bucksquick у посадки. Дождись дирижабля и поднимись на борт. Маршрут Орды.",
+      "route": "Оргриммар ↔ Громгол. Продолжи путь на обычном транспорте.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 957,
+        "table": "creature",
+        "entry": 12136,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 0,
+        "guid": 286702,
+        "movementType": 0,
+        "spawnRole": "stationary_dock_npc"
+      },
+      "faction": "Horde"
+    },
+    {
+      "id": "midnight-gromgol-orgrimmar-zeppelin",
+      "name": "Громгол — дирижабль в Оргриммар",
+      "aliases": [
+        "Gromgol",
+        "Stranglethorn Vale",
+        "Тернистая долина",
+        "Nez'raz"
+      ],
+      "category": "Дирижабли",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -12441.3,
+      "y": 215.018,
+      "z": 31.3224,
+      "description": "Неподвижная точка рядом с Nez'raz у посадки. Дождись дирижабля и поднимись на борт. Маршрут Орды.",
+      "route": "Громгол ↔ Оргриммар. Продолжи путь на обычном транспорте.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 963,
+        "table": "creature",
+        "entry": 3149,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 0,
+        "guid": 338117,
+        "movementType": 0,
+        "spawnRole": "stationary_dock_npc"
+      },
+      "faction": "Horde"
+    },
+    {
+      "id": "midnight-orgrimmar-thunderbluff-zeppelin",
+      "name": "Оргриммар — дирижабль в Громовой Утёс",
+      "aliases": [
+        "Orgrimmar",
+        "Thunder Bluff",
+        "Мулгор",
+        "Zelli Hotnozzle"
+      ],
+      "category": "Дирижабли",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": 1736.54,
+      "y": -4254.72,
+      "z": 133.191,
+      "description": "Неподвижная точка рядом с Zelli Hotnozzle у посадки. Дождись дирижабля и поднимись на борт. Маршрут Орды.",
+      "route": "Оргриммар ↔ Громовой Утёс. Продолжи путь на обычном транспорте.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 960,
+        "table": "creature",
+        "entry": 34765,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 0,
+        "guid": 310928,
+        "movementType": 0,
+        "spawnRole": "stationary_dock_npc"
+      },
+      "faction": "Horde"
+    },
+    {
+      "id": "midnight-thunderbluff-orgrimmar-zeppelin",
+      "name": "Громовой Утёс — дирижабль в Оргриммар",
+      "aliases": [
+        "Thunder Bluff",
+        "Orgrimmar",
+        "Мулгор",
+        "Krendle Bigpockets"
+      ],
+      "category": "Дирижабли",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": -1032.5,
+      "y": 313.137,
+      "z": 135.003,
+      "description": "Неподвижная точка рядом с Krendle Bigpockets у посадки. Дождись дирижабля и поднимись на борт. Маршрут Орды.",
+      "route": "Громовой Утёс ↔ Оргриммар. Продолжи путь на обычном транспорте.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 958,
+        "table": "creature",
+        "entry": 34766,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 0,
+        "guid": 293965,
+        "movementType": 0,
+        "spawnRole": "stationary_dock_npc"
+      },
+      "faction": "Horde"
+    },
+    {
+      "id": "midnight-orgrimmar-tirisfal-platform",
+      "name": "Оргриммар — площадка рейса в Тирисфаль",
+      "aliases": [
+        "Orgrimmar",
+        "Tirisfal",
+        "Подгород",
+        "Frezza"
+      ],
+      "category": "Дирижабли",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": 1839.09,
+      "y": -4393.62,
+      "z": 135.316,
+      "description": "Неподвижная точка рядом с Frezza у посадки. Дождись дирижабля и поднимись на борт. В отдельных фазах рейс заменён порталом; проверь доступный выход у площадки. Маршрут Орды.",
+      "route": "Оргриммар ↔ Тирисфальские леса. Продолжи путь на обычном транспорте.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 960,
+        "table": "creature",
+        "entry": 9564,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 68974,
+        "guid": 310980,
+        "movementType": 0,
+        "spawnRole": "stationary_dock_npc"
+      },
+      "faction": "Horde"
+    },
+    {
+      "id": "midnight-tirisfal-orgrimmar-platform",
+      "name": "Тирисфаль — площадка рейса в Оргриммар",
+      "aliases": [
+        "Tirisfal",
+        "Undercity",
+        "Подгород",
+        "Zapetta"
+      ],
+      "category": "Дирижабли",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": 2064.01,
+      "y": 288.57,
+      "z": 97.1146,
+      "description": "Неподвижная точка рядом с Zapetta у посадки. Дождись дирижабля и поднимись на борт. В отдельных фазах рейс заменён порталом; проверь доступный выход у площадки. Маршрут Орды.",
+      "route": "Тирисфальские леса ↔ Оргриммар. Продолжи путь на обычном транспорте.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "clientFamilies": [
+        "midnight"
+      ],
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "sourceLine": 961,
+        "table": "creature",
+        "entry": 9566,
+        "liveGameVerified": false,
+        "recordVerifiedBuild": 0,
+        "guid": 326596,
+        "movementType": 0,
+        "spawnRole": "stationary_dock_npc"
+      },
+      "faction": "Horde"
+    },
+    {
+      "id": "midnight-gm-island-historical",
+      "name": "Остров ГМ — историческая точка",
+      "aliases": [
+        "Остров ГМ",
+        "GM Island",
+        "GMIsland",
+        "остров гейммастеров"
+      ],
+      "category": "Особые места",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": 16226.2,
+      "y": 16257.0,
+      "z": 13.2022,
+      "description": "Историческое место острова ГМ на карте Калимдора. Координаты сохраняются в базе телепортов TrinityCore, но существование загружаемого острова в предоставленном Midnight 68974 не подтверждено.",
+      "unavailableReason": "Для Midnight остров не подтверждён. Историческая точка; переход отключён.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "historical_coordinates_modern_terrain_unverified",
+      "provenance": {
+        "sourceFile": "TDB_full_world_1210.26091_2026_09_09.sql",
+        "table": "game_tele",
+        "id": 424,
+        "sourceName": "GMIsland",
+        "terrainVerifiedBuild": null,
+        "liveGameVerified": false,
+        "historicalReport": {
+          "url": "https://www.reddit.com/r/hiddenwow/comments/bnc020/gm_island_is_being_removed_in_82/",
+          "author": "AKDovah",
+          "date": "2019-05-11",
+          "finding": "First-person data-mining report of removal from the Kalimdor WDT in patch8.2; it does not independently establish the exact68974 state."
+        },
+        "localTerrainCheck": {
+          "status": "not_verified",
+          "tool": "local CascLib read-only tool using work-directory metadata copy and Data symlink",
+          "openError": 1004,
+          "meaning": "CASC storage open failed; this is not proof of terrain presence or absence."
+        }
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-stormwind",
+      "name": "Штормград",
+      "aliases": [
+        "Stormwind",
+        "SW"
+      ],
+      "category": "Столицы",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -8833.07,
+      "y": 622.778,
+      "z": 93.9317,
+      "description": "Городская точка в столице Альянса.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 954,
+        "liveGameVerified": false,
+        "sourceName": "Stormwind"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-ironforge",
+      "name": "Стальгорн",
+      "aliases": [
+        "Ironforge",
+        "IF"
+      ],
+      "category": "Столицы",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -4918.88,
+      "y": -940.406,
+      "z": 501.564,
+      "description": "Городская точка в столице дворфов в Дун Мороге.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 507,
+        "liveGameVerified": false,
+        "sourceName": "Ironforge"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-orgrimmar",
+      "name": "Оргриммар",
+      "aliases": [
+        "Orgrimmar",
+        "Орг"
+      ],
+      "category": "Столицы",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": 1569.97,
+      "y": -4397.41,
+      "z": 16.0472,
+      "description": "Городская точка в столице Орды.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 703,
+        "liveGameVerified": false,
+        "sourceName": "Orgrimmar"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-thunder-bluff",
+      "name": "Громовой Утёс",
+      "aliases": [
+        "ThunderBluff",
+        "Thunder Bluff",
+        "Громовой Утес"
+      ],
+      "category": "Столицы",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": -1277.37,
+      "y": 124.804,
+      "z": 131.287,
+      "description": "Городская точка в столице тауренов в Мулгоре.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 1212,
+        "liveGameVerified": false,
+        "sourceName": "ThunderBluff"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-silvermoon-city",
+      "name": "Луносвет",
+      "aliases": [
+        "SilvermoonCityMidnight",
+        "Silvermoon",
+        "Silvermoon City"
+      ],
+      "category": "Столицы",
+      "mapID": 0,
+      "mapName": "Кель'Талас",
+      "x": 8315.89,
+      "y": -4616.47,
+      "z": 18.6665,
+      "description": "Городская точка обновлённого Луносвета в Кель'Таласе из Midnight.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 2309,
+        "liveGameVerified": false,
+        "sourceName": "SilvermoonCityMidnight"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-exodar",
+      "name": "Экзодар",
+      "aliases": [
+        "TheExodar",
+        "Exodar"
+      ],
+      "category": "Столицы",
+      "mapID": 530,
+      "mapName": "Запределье и острова Лазурной Дымки",
+      "x": -3965.7,
+      "y": -11653.6,
+      "z": -138.844,
+      "description": "Городская точка в столице дренеев.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 1055,
+        "liveGameVerified": false,
+        "sourceName": "TheExodar"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-shattrath",
+      "name": "Шаттрат",
+      "aliases": [
+        "Shattrath"
+      ],
+      "category": "Хабы дополнений",
+      "mapID": 530,
+      "mapName": "Запределье и острова Лазурной Дымки",
+      "x": -1838.16,
+      "y": 5301.79,
+      "z": -12.428,
+      "description": "Городская точка в лесу Тероккар в Запределье.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 859,
+        "liveGameVerified": false,
+        "sourceName": "Shattrath"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-dalaran-northrend",
+      "name": "Даларан (Нордскол)",
+      "aliases": [
+        "Dalaran",
+        "Dalaran Northrend",
+        "Dalaran WotLK"
+      ],
+      "category": "Хабы дополнений",
+      "mapID": 571,
+      "mapName": "Нордскол",
+      "x": 5804.15,
+      "y": 624.771,
+      "z": 647.767,
+      "description": "Городская точка в Даларане над лесом Хрустальной Песни.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 1398,
+        "liveGameVerified": false,
+        "sourceName": "Dalaran"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-shrine-seven-stars",
+      "name": "Святилище Семи Звёзд",
+      "aliases": [
+        "ShrineOfSevenStars",
+        "Shrine of Seven Stars",
+        "Святилище Семи Звезд"
+      ],
+      "category": "Хабы дополнений",
+      "mapID": 870,
+      "mapName": "Пандария",
+      "x": 907.901,
+      "y": 336.61,
+      "z": 506.095,
+      "description": "Хаб Альянса в Вечноцветущем доле.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 1556,
+        "liveGameVerified": false,
+        "sourceName": "ShrineOfSevenStars"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-shrine-two-moons",
+      "name": "Святилище Двух Лун",
+      "aliases": [
+        "ShrineOfTwoMoons",
+        "Shrine of Two Moons"
+      ],
+      "category": "Хабы дополнений",
+      "mapID": 870,
+      "mapName": "Пандария",
+      "x": 1570.2,
+      "y": 894.047,
+      "z": 473.6,
+      "description": "Хаб Орды в Вечноцветущем доле.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 1557,
+        "liveGameVerified": false,
+        "sourceName": "ShrineOfTwoMoons"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-boralus",
+      "name": "Боралус",
+      "aliases": [
+        "Boralus"
+      ],
+      "category": "Хабы дополнений",
+      "mapID": 1643,
+      "mapName": "Кул-Тирас",
+      "x": 744.752,
+      "y": -279.092,
+      "z": 51.4723,
+      "description": "Городская точка в столице Кул-Тираса.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 1608,
+        "liveGameVerified": false,
+        "sourceName": "Boralus"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-dazaralor",
+      "name": "Дазар'алор",
+      "aliases": [
+        "Dazaralor",
+        "Dazar'alor",
+        "Дазаралор"
+      ],
+      "category": "Хабы дополнений",
+      "mapID": 1642,
+      "mapName": "Зандалар",
+      "x": -1064.7,
+      "y": 804.266,
+      "z": 500.265,
+      "description": "Городская точка в столице Зандалара.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 1664,
+        "liveGameVerified": false,
+        "sourceName": "Dazaralor"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-oribos",
+      "name": "Орибос",
+      "aliases": [
+        "Oribos"
+      ],
+      "category": "Хабы дополнений",
+      "mapID": 2222,
+      "mapName": "Тёмные Земли",
+      "x": -1834.0,
+      "y": 1542.0,
+      "z": 5275.0,
+      "description": "Городская точка в хабе Тёмных Земель.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 1688,
+        "liveGameVerified": false,
+        "sourceName": "Oribos"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-valdrakken",
+      "name": "Вальдраккен",
+      "aliases": [
+        "Valdrakken"
+      ],
+      "category": "Хабы дополнений",
+      "mapID": 2444,
+      "mapName": "Драконьи острова",
+      "x": 115.639,
+      "y": -939.723,
+      "z": 836.586,
+      "description": "Городская точка в хабе Драконьих островов.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 1964,
+        "liveGameVerified": false,
+        "sourceName": "Valdrakken"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-dornogal",
+      "name": "Дорногал",
+      "aliases": [
+        "Dornogal",
+        "Дорн"
+      ],
+      "category": "Хабы дополнений",
+      "mapID": 2552,
+      "mapName": "Остров Дорн",
+      "x": 2663.1,
+      "y": -2587.58,
+      "z": 219.653,
+      "description": "Городская точка в хабе на острове Дорн.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 2183,
+        "liveGameVerified": false,
+        "sourceName": "Dornogal"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-goldshire",
+      "name": "Златоземье",
+      "aliases": [
+        "Goldshire"
+      ],
+      "category": "Поселения",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -9448.55,
+      "y": 68.236,
+      "z": 56.3225,
+      "description": "Поселение в Элвиннском лесу.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 435,
+        "liveGameVerified": false,
+        "sourceName": "Goldshire"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-kharanos",
+      "name": "Каранос",
+      "aliases": [
+        "Kharanos"
+      ],
+      "category": "Поселения",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -5597.31,
+      "y": -483.398,
+      "z": 396.981,
+      "description": "Поселение дворфов в Дун Мороге.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 535,
+        "liveGameVerified": false,
+        "sourceName": "Kharanos"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-lakeshire",
+      "name": "Приозерье",
+      "aliases": [
+        "Lakeshire"
+      ],
+      "category": "Поселения",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -9266.59,
+      "y": -2188.77,
+      "z": 64.0892,
+      "description": "Поселение в Красногорье.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 556,
+        "liveGameVerified": false,
+        "sourceName": "Lakeshire"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-darkshire",
+      "name": "Темнолесье",
+      "aliases": [
+        "Darkshire"
+      ],
+      "category": "Поселения",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -10573.0,
+      "y": -1182.51,
+      "z": 28.0148,
+      "description": "Поселение в Сумеречном лесу.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 248,
+        "liveGameVerified": false,
+        "sourceName": "Darkshire"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-ratchet",
+      "name": "Кабестан",
+      "aliases": [
+        "Ratchet"
+      ],
+      "category": "Поселения",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": -956.664,
+      "y": -3754.71,
+      "z": 5.33239,
+      "description": "Городская точка в гоблинском поселении в Северных степях.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 732,
+        "liveGameVerified": false,
+        "sourceName": "Ratchet"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-booty-bay",
+      "name": "Пиратская Бухта",
+      "aliases": [
+        "BootyBay",
+        "Booty Bay"
+      ],
+      "category": "Поселения",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -14297.2,
+      "y": 530.993,
+      "z": 8.77916,
+      "description": "Городская точка в гоблинском поселении на мысе Тернистой долины.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 148,
+        "liveGameVerified": false,
+        "sourceName": "BootyBay"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-razor-hill",
+      "name": "Колючий холм",
+      "aliases": [
+        "RazorHill",
+        "Razor Hill"
+      ],
+      "category": "Поселения",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": 326.81,
+      "y": -4706.65,
+      "z": 15.3665,
+      "description": "Поселение Орды в Дуротаре.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 745,
+        "liveGameVerified": false,
+        "sourceName": "RazorHill"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-crossroads",
+      "name": "Перекрёсток",
+      "aliases": [
+        "TheCrossroads",
+        "Crossroads",
+        "Перекресток"
+      ],
+      "category": "Поселения",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": -452.84,
+      "y": -2650.76,
+      "z": 95.5209,
+      "description": "Поселение Орды в Северных степях.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 1029,
+        "liveGameVerified": false,
+        "sourceName": "TheCrossroads"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-gadgetzan",
+      "name": "Прибамбасск",
+      "aliases": [
+        "Gadgetzan"
+      ],
+      "category": "Поселения",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": -7177.15,
+      "y": -3785.34,
+      "z": 8.36981,
+      "description": "Гоблинское поселение в Танарисе.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 410,
+        "liveGameVerified": false,
+        "sourceName": "Gadgetzan"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-everlook",
+      "name": "Круговзор",
+      "aliases": [
+        "Everlook"
+      ],
+      "category": "Поселения",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": 6725.69,
+      "y": -4619.44,
+      "z": 720.909,
+      "description": "Гоблинское поселение в Зимних Ключах.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 345,
+        "liveGameVerified": false,
+        "sourceName": "Everlook"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-eversong-woods",
+      "name": "Леса Вечной Песни",
+      "aliases": [
+        "EversongWoodsMidnight",
+        "Eversong Woods"
+      ],
+      "category": "Зоны Midnight",
+      "mapID": 0,
+      "mapName": "Кель'Талас",
+      "x": 6391.47,
+      "y": -4297.71,
+      "z": 77.155,
+      "description": "Точка на обновлённой карте Кель'Таласа.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 2308,
+        "liveGameVerified": false,
+        "sourceName": "EversongWoodsMidnight"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-zulaman",
+      "name": "Зул'Аман",
+      "aliases": [
+        "ZulamanMidnight",
+        "Zul'Aman",
+        "Зул Аман"
+      ],
+      "category": "Зоны Midnight",
+      "mapID": 0,
+      "mapName": "Кель'Талас",
+      "x": 4887.92,
+      "y": -6569.64,
+      "z": 207.6,
+      "description": "Точка в открытой зоне Midnight.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 2310,
+        "liveGameVerified": false,
+        "sourceName": "ZulamanMidnight"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-harandar",
+      "name": "Харандар",
+      "aliases": [
+        "Harandar"
+      ],
+      "category": "Зоны Midnight",
+      "mapID": 2694,
+      "mapName": "Харандар",
+      "x": 130.341,
+      "y": -297.815,
+      "z": 1489.65,
+      "description": "Точка на карте Харандара.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 2311,
+        "liveGameVerified": false,
+        "sourceName": "Harandar"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-voidstorm",
+      "name": "Буря Бездны",
+      "aliases": [
+        "Voidstorm",
+        "Void Storm"
+      ],
+      "category": "Зоны Midnight",
+      "mapID": 2771,
+      "mapName": "Буря Бездны",
+      "x": 1914.97,
+      "y": 595.52,
+      "z": -180.044,
+      "description": "Точка на карте Бури Бездны.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 2312,
+        "liveGameVerified": false,
+        "sourceName": "Voidstorm"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-caverns-of-time",
+      "name": "Пещеры Времени",
+      "aliases": [
+        "CavernsOfTime",
+        "Caverns of Time",
+        "CoT"
+      ],
+      "category": "Популярные места",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": -8204.88,
+      "y": -4495.25,
+      "z": 9.0091,
+      "description": "Точка в районе пещер в Танарисе.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 196,
+        "liveGameVerified": false,
+        "sourceName": "CavernsOfTime"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-lights-hope-chapel",
+      "name": "Часовня Последней Надежды",
+      "aliases": [
+        "LightsHopeChapel",
+        "Light's Hope Chapel"
+      ],
+      "category": "Популярные места",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": 2279.65,
+      "y": -5310.01,
+      "z": 87.0759,
+      "description": "Точка в Восточных Чумных землях.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 567,
+        "liveGameVerified": false,
+        "sourceName": "LightsHopeChapel"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-blackrock-mountain",
+      "name": "Чёрная гора",
+      "aliases": [
+        "BlackrockMountain",
+        "Blackrock Mountain",
+        "Черная гора"
+      ],
+      "category": "Популярные места",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -7494.94,
+      "y": -1123.49,
+      "z": 265.547,
+      "description": "Точка в Чёрной горе.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 101,
+        "liveGameVerified": false,
+        "sourceName": "BlackrockMountain"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-karazhan",
+      "name": "Каражан",
+      "aliases": [
+        "Karazhan"
+      ],
+      "category": "Популярные места",
+      "mapID": 0,
+      "mapName": "Восточные королевства",
+      "x": -11118.9,
+      "y": -2010.33,
+      "z": 47.0819,
+      "description": "Точка у Каражана на Перевале Мёртвого Ветра.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 531,
+        "liveGameVerified": false,
+        "sourceName": "Karazhan"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    },
+    {
+      "id": "midnight-nighthaven",
+      "name": "Ночная Гавань",
+      "aliases": [
+        "Nighthaven",
+        "Moonglade",
+        "Лунная поляна"
+      ],
+      "category": "Популярные места",
+      "mapID": 1,
+      "mapName": "Калимдор",
+      "x": 7966.85,
+      "y": -2491.04,
+      "z": 487.734,
+      "description": "Поселение друидов в Лунной поляне.",
+      "sourceURL": "https://github.com/TrinityCore/TrinityCore/releases/tag/TDB1210.26091",
+      "confidence": "primary_database_exact_coordinates",
+      "verifiedBuild": null,
+      "provenance": {
+        "project": "TrinityCore",
+        "release": "TDB1210.26091",
+        "table": "game_tele",
+        "sourceEntryID": 671,
+        "liveGameVerified": false,
+        "sourceName": "Nighthaven"
+      },
+      "clientFamilies": [
+        "midnight"
+      ]
+    }
+  ]
+}
