@@ -102,3 +102,7 @@ Developer JSON diagnostics are disabled by default. Set `HWOW_DIAGNOSTIC_DIR` to
 | `resources/TeleportLocations.json` | Destinations and per-record provenance |
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for catalog sources. Releases contain H-WoW itself; game executables and game data are not included.
+
+## License
+
+Original contributions by kolyanok are licensed under the [WTFPL v2](LICENSE). Third-party material retains its applicable upstream terms and notices; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
