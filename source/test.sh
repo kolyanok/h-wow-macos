@@ -10,3 +10,8 @@ clang -std=c11 -O2 -Wall -Wextra -Werror -Wno-deprecated-declarations \
 clang -std=c11 -O2 -Wall -Wextra -Werror \
   -DHW70938_TEST "$SOURCE_DIR/client70938.c" -o "$BUILD_DIR/client-tests"
 "$BUILD_DIR/client-tests"
+python3 "$SOURCE_DIR/../tests/check_catalog.py"
+swiftc -swift-version 5 -module-cache-path "$BUILD_DIR/swift-cache" \
+  "$SOURCE_DIR/Localization.swift" "$SOURCE_DIR/../tests/LocalizationTests.swift" \
+  -o "$BUILD_DIR/localization-tests"
+"$BUILD_DIR/localization-tests"

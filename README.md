@@ -1,6 +1,6 @@
 # H-WoW for macOS
 
-Native macOS movement tool for selected WoW Forever and Firestorm Midnight clients. Built with Swift/AppKit and a C11 engine. The current app interface is in Russian.
+Native macOS movement tool for selected WoW Forever and Firestorm Midnight clients. Built with Swift/AppKit and a C11 engine. The app supports **English and Russian**, including controls, status messages and the teleport catalog.
 
 Based on **H-WoW by [Spiider11](https://www.ownedcore.com/forums/members/422850-spiider11.html)**. See the [original H-WoW thread on OwnedCore](https://www.ownedcore.com/forums/world-of-warcraft/world-of-warcraft-emulator-servers/wow-emu-programs/328724-h-wow-emulator-hack-4-0-6a-4-1-0-a.html). Credit for the original H-WoW project belongs to Spiider11.
 
@@ -19,6 +19,12 @@ Based on **H-WoW by [Spiider11](https://www.ownedcore.com/forums/members/422850-
 | Firestorm Midnight | `12.0.7.68974` |
 
 Static profiles are tied to inspected executable SHA-256 hashes, not just version strings. Version 0.9.1 recognizes the prepared Firestorm launcher client with SHA-256 `396ff42bcbf92a1948fda372e7eb1e8dadc7931e215906b0791f318b660219fb`. Unknown Midnight executables are rejected. A changed game executable requires a compatibility review before adding its hash.
+
+## Language
+
+Version **0.9.2** adds English alongside Russian. The first launch follows the system language: Russian for a Russian-language system, English otherwise. Use the **English / Русский** selector to choose a language; the preference is saved for future launches. Disconnect from the game and wait for any operation to finish before changing the language.
+
+Both English and Russian destination names remain searchable in either interface language.
 
 ## Features
 
@@ -73,7 +79,7 @@ bash source/build.sh
 
 The output is **H-WoW Local.app** in the repository root. Set `HWOW_OUTPUT_APP` to an absolute `.app` path to choose another output location. The build uses the local Apple SDK and ad hoc signs the app; it has no third-party build dependencies.
 
-Run the existing engine and decoder fixtures with:
+Run the engine, decoder, bilingual catalog and localization tests with:
 
 ```sh
 bash source/test.sh
@@ -88,6 +94,7 @@ Developer JSON diagnostics are disabled by default. Set `HWOW_DIAGNOSTIC_DIR` to
 | Path | Contents |
 | --- | --- |
 | `source/App.swift` | AppKit interface and teleport catalog loader |
+| `source/Localization.swift` | English/Russian interface strings and language preferences |
 | `source/engine.c` | Process checks, movement controls and teleport operations |
 | `source/client70938.c` | Client profiles and player decoding |
 | `resources/TeleportLocations.json` | Destinations and per-record provenance |

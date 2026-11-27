@@ -33,6 +33,9 @@ typedef void (*HWProgressCallback)(void *context, uint64_t scanned_bytes);
  * immediately before queuing an explicit new connection/search request. */
 int hw_list_processes(HWProcess *out, int capacity);
 HWEngine *hw_engine_create(void);
+/* Called on the same serial engine queue. Russian is the default; nonzero
+ * selects English. A disconnected engine receives a localized initial prompt. */
+void hw_engine_set_language(HWEngine *engine, int32_t english);
 void hw_engine_destroy(HWEngine *engine);
 int hw_engine_attach(HWEngine *engine, int32_t pid);
 int hw_engine_discover(HWEngine *engine, HWProgressCallback callback, void *context);

@@ -1,5 +1,6 @@
 #include "engine.h"
 #include "client70938.h"
+#include "engine_localization.h"
 
 #include <CommonCrypto/CommonDigest.h>
 #include <CoreFoundation/CoreFoundation.h>
@@ -166,6 +167,7 @@ struct HWEngine {
     int calibration_stage;
     float first_x, first_y;
     atomic_bool cancelled;
+    bool english;
     char message[768];
 };
 
@@ -263,7 +265,7 @@ static size_t find_position_matches(const unsigned char *bytes, size_t size, int
 static int message(HWEngine *e, const char *format, ...) {
     va_list args;
     va_start(args, format);
-    vsnprintf(e->message, sizeof(e->message), format, args);
+    vsnprintf(e->message, sizeof(e->message), hw_engine_translate_format(e->english, format), args);
     va_end(args);
     return 0;
 }
@@ -1247,6 +1249,12 @@ HWEngine *hw_engine_create(void) {
     e->multiplier = 1;
     message(e, "Выбери запущенный WoW и подключись.");
     return e;
+}
+
+void hw_engine_set_language(HWEngine *e, int32_t english) {
+    if (!e) return;
+    e->english = english != 0;
+    if (!e->attached) message(e, "Выбери запущенный WoW и подключись.");
 }
 
 void hw_engine_destroy(HWEngine *e) {
@@ -2734,7 +2742,79 @@ static void midnight_profile_fixtures(void) {
     }
 }
 
+/* Compare complete printf conversions, including precision and size modifiers,
+ * so translated statuses cannot change the variadic argument contract. */
+static void message_format_signature(const char *format, char out[128]) {
+    size_t length = 0;
+    for (const char *p = format; *p; ++p) {
+        if (*p != '%') continue;
+        const char *start = p;
+        ++p;
+        if (*p == '%') continue;
+        while (*p && !strchr("diouxXfFeEgGaAcspn", *p)) ++p;
+        assert(*p);
+        size_t conversion_length = (size_t)(p - start) + 1;
+        assert(length + conversion_length + 1 < 128);
+        memcpy(out + length, start, conversion_length);
+        length += conversion_length;
+        out[length++] = '|';
+    }
+    out[length] = '\0';
+}
+
+static void localization_fixtures(void) {
+    for (size_t i = 0; i < sizeof(hw_engine_translations) / sizeof(hw_engine_translations[0]); ++i) {
+        const HWEngineTranslation *translation = &hw_engine_translations[i];
+        assert(translation->russian[0] && translation->english[0]);
+        assert(!strcmp(hw_engine_translate_format(false, translation->russian), translation->russian));
+        assert(!strcmp(hw_engine_translate_format(true, translation->russian), translation->english));
+        char russian_format[128], english_format[128];
+        message_format_signature(translation->russian, russian_format);
+        message_format_signature(translation->english, english_format);
+        assert(!strcmp(russian_format, english_format));
+        for (const unsigned char *p = (const unsigned char *)translation->english; *p; ++p)
+            assert(*p != 0xd0 && *p != 0xd1); /* No untranslated Cyrillic. */
+        for (size_t j = i + 1; j < sizeof(hw_engine_translations) / sizeof(hw_engine_translations[0]); ++j)
+            assert(strcmp(translation->russian, hw_engine_translations[j].russian));
+    }
+    assert(!strcmp(hw_engine_translate_format(true, "diagnostic-stage"), "diagnostic-stage"));
+    hw_engine_set_language(NULL, 1);
+    HWEngine *russian = hw_engine_create(), *english = hw_engine_create();
+    assert(russian && english);
+    assert(!strcmp(hw_engine_message(russian), "Выбери запущенный WoW и подключись."));
+    hw_engine_set_language(english, 1);
+    assert(!strcmp(hw_engine_message(english), "Select a running WoW client and connect."));
+    assert(!strcmp(hw_engine_message(russian), "Выбери запущенный WoW и подключись."));
+    assert(!hw_engine_set_speed(english, NAN));
+    assert(!strcmp(hw_engine_message(english), "Choose a speed multiplier from 1 to 10."));
+    assert(!hw_engine_set_speed(russian, NAN));
+    assert(!strcmp(hw_engine_message(russian), "Выбери множитель скорости от 1 до 10."));
+    assert(!hw_engine_set_speed(english, 2));
+    assert(!strcmp(hw_engine_message(english), "Connect first and wait for the speed search to finish."));
+    message(english, "Координаты прочитаны: X %.3f · Y %.3f · Z %.3f · карта %u.",
+        1.25, -2.5, 3.75, 2552u);
+    assert(!strcmp(hw_engine_message(english), "Coordinates read: X 1.250 · Y -2.500 · Z 3.750 · map 2552."));
+    message(english, "Осталось несколько похожих таблиц (%zu). Пройди ещё немного и повтори второе измерение.", (size_t)7);
+    assert(!strcmp(hw_engine_message(english), "Several similar tables remain (7). Walk a little farther and repeat the second measurement."));
+    message(english, "Ускорение бега и полёта включено: ×%.2g. Выключатель вернёт обе исходные скорости.", 2.5);
+    assert(!strcmp(hw_engine_message(english), "Run and flight speed boost enabled: ×2.5. Turning it off will restore both original speeds."));
+    message(english, "macOS не дала доступ к игре (код %d). Открой приложение обычным двойным щелчком; при запросе разреши доступ к инструментам разработчика.", 5);
+    assert(strstr(hw_engine_message(english), "macOS denied access to the game (code 5)."));
+    hw_engine_cancel(english);
+    assert(!hw_engine_attach(english, 0));
+    assert(!strcmp(hw_engine_message(english), "Connection cancelled."));
+    hw_engine_reset_cancel(english);
+    hw_engine_set_language(english, 0);
+    assert(!strcmp(hw_engine_message(english), "Выбери запущенный WoW и подключись."));
+    hw_engine_set_language(english, -1);
+    assert(!strcmp(hw_engine_message(english), "Select a running WoW client and connect."));
+    hw_engine_destroy(english);
+    hw_engine_destroy(russian);
+    puts("RU/EN engine status and printf-format fixtures passed.");
+}
+
 int main(void) {
+    localization_fixtures();
     const uint32_t builds[] = {70938, 70888};
     for (size_t i = 0; i < sizeof(builds) / sizeof(builds[0]); ++i) {
         fixture_build_number = builds[i];
