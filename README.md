@@ -6,6 +6,8 @@ Based on **H-WoW by [Spiider11](https://www.ownedcore.com/forums/members/422850-
 
 **[Download the latest app](https://github.com/kolyanok/h-wow-macos/releases/latest)**
 
+<img src="docs/images/h-wow-macos-en.png" alt="H-WoW 0.9.2 English interface on macOS" width="520">
+
 ## Requirements and supported clients
 
 - macOS 14 or later and an Apple Silicon Mac.
