@@ -21,6 +21,7 @@
 #include <wchar.h>
 
 #include "../engine.h"
+#include "WindowsBridge.h"
 #include "client_profile_windows.h"
 
 _Static_assert(sizeof(void *) == 8, "The Windows engine requires a 64-bit build");
@@ -973,6 +974,12 @@ void hw_engine_cancel(HWEngine *e) { if (e) atomic_store_explicit(&e->cancelled,
 void hw_engine_reset_cancel(HWEngine *e) { if (e) atomic_store_explicit(&e->cancelled, false, memory_order_relaxed); }
 int hw_engine_is_attached(const HWEngine *e) { return e && e->attached; }
 int hw_engine_is_ready(const HWEngine *e) { return e && e->ready; }
+int32_t hw_windows_current_map(HWEngine *e, uint32_t *map_id) {
+    HWSnapshot current;
+    if (!map_id || !snapshot(e, &current)) return 0;
+    *map_id = current.map;
+    return 1;
+}
 int hw_engine_is_speed_ready(const HWEngine *e) { return e && e->ready && e->profile && e->profile->speed_verified; }
 int hw_engine_is_active(const HWEngine *e) { return e && e->speed_active; }
 int hw_engine_has_pending_restore(const HWEngine *e) { return e && (e->speed_restore || e->fly_restore); }

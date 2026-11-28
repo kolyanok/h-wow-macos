@@ -51,6 +51,7 @@ private struct EngineSnapshot {
     var attached = false, ready = false, active = false, pendingRestore = false
     var speedReady = false, flyReady = false, flyActive = false, teleportReady = false
     var pid: Int32 = 0, build: Int32 = 0
+    var currentMapID: UInt32?
     var generation: UInt64 = 0
     var multiplier: Float = 2, run: Float = 0, flight: Float = 0
     var message = ""
@@ -67,6 +68,8 @@ private struct EngineSnapshot {
         teleportReady = hw_engine_is_teleport_ready(engine) != 0
         pid = hw_engine_pid(engine)
         build = hw_engine_build(engine)
+        var mapID: UInt32 = 0
+        if hw_windows_current_map(engine, &mapID) != 0 { currentMapID = mapID }
         generation = hw_engine_position_generation(engine)
         multiplier = hw_engine_multiplier(engine)
         run = hw_engine_current_speed(engine)
@@ -385,6 +388,7 @@ private final class WindowsApplication {
         state.teleportReady = true
         state.pid = 54046
         state.build = 68974
+        state.currentMapID = 1
         state.generation = 7
         state.message = T("Проверка интерфейса экспериментальных функций без подключения к игре.",
                           "Testing experimental UI capabilities without connecting to a game.")
@@ -425,14 +429,154 @@ private final class WindowsApplication {
             .withCString { hw_ui_smoke_note($0) }
     }
 
+    /// Verify map zero, unknown-map invalidation and manual disconnected
+    /// browsing using synthetic snapshots only. Never reads a game position.
+    private func exerciseMapScopeUIState() {
+        var state = EngineSnapshot()
+        state.attached = true
+        state.pid = 54046
+        state.build = 68974
+        state.currentMapID = 1
+        state.generation = 11
+        state.message = T("Проверка фильтра текущей карты без подключения к игре.",
+                          "Testing the current-map filter without connecting to a game.")
+        categorySelection = nil
+        mapSelection = nil
+        set(ID.search, "")
+        accept(state)
+        configureFilters()
+        let mapOne = !visibleLocations.isEmpty && visibleLocations.allSatisfy { $0.mapID == 1 }
+            && hw_ui_enabled(control(ID.map)) == 0
+
+        var intersection = false
+        if let location = visibleLocations.first(where: { $0.isAvailable }) {
+            categorySelection = location.category
+            set(ID.search, location.nameEn ?? location.name)
+            configureFilters()
+            intersection = visibleLocations.contains(where: { $0.id == location.id })
+                && visibleLocations.allSatisfy { $0.mapID == 1 && $0.category == location.category }
+            selectedLocationID = location.id
+        }
+        var oldPosition = HWPosition()
+        oldPosition.x = 123; oldPosition.y = 456; oldPosition.z = 789
+        oldPosition.mapID = 1; oldPosition.generation = state.generation
+        lastPosition = oldPosition
+        saved[0] = oldPosition
+        for (id, value) in [(ID.x, "123"), (ID.y, "456"), (ID.z, "789")] { set(id, value) }
+
+        state.currentMapID = 0
+        state.generation += 1
+        accept(state)
+        let staleCleared = lastPosition == nil && saved.allSatisfy { $0 == nil }
+            && [ID.x, ID.y, ID.z].allSatisfy { text($0).isEmpty }
+        categorySelection = nil
+        set(ID.search, "")
+        configureFilters()
+        let mapZero = !visibleLocations.isEmpty && visibleLocations.allSatisfy { $0.mapID == 0 }
+            && mapKeys == [.some(0)] && hw_ui_enabled(control(ID.map)) == 0
+
+        state.currentMapID = nil
+        state.generation += 1
+        accept(state)
+        let unknownEmpty = visibleLocations.isEmpty && selectedLocationID == nil
+            && mapKeys.isEmpty && hw_ui_enabled(control(ID.map)) == 0
+
+        state.attached = false
+        state.pid = 0; state.build = 0
+        accept(state)
+        let disconnectedFull = visibleLocations.count == catalog.count
+            && hw_ui_enabled(control(ID.map)) != 0
+        mapSelection = 1
+        filterLocations()
+        let manualBrowse = !visibleLocations.isEmpty && visibleLocations.allSatisfy { $0.mapID == 1 }
+        let passed = mapOne && intersection && staleCleared && mapZero && unknownEmpty
+            && disconnectedFull && manualBrowse
+        if !passed { smokeExitStatus = 2 }
+        ("UI regression current-map scope and filter intersection [" + AppLanguage.current.rawValue
+            + "]: " + (passed ? "passed" : "FAILED")).withCString { hw_ui_smoke_note($0) }
+    }
+
+    /// Exercise the TP completion helper without invoking any engine action.
+    private func exerciseTeleportSlotUIState() {
+        var state = EngineSnapshot()
+        state.attached = true; state.ready = true
+        state.speedReady = true; state.teleportReady = true
+        state.pid = 54046; state.build = 68974; state.currentMapID = 1
+        state.generation = 20
+        state.message = T("Проверка сохранённых точек без подключения к игре.",
+                          "Testing saved locations without connecting to a game.")
+        accept(state)
+        var a = HWPosition()
+        a.x = 10; a.y = 20; a.z = 30; a.mapID = 1; a.generation = 20
+        var b = a; b.x = 40
+        var stale = a; stale.generation = 19
+        let before: [HWPosition?] = [a, b, stale]
+        lastPosition = a; saved = before
+        var target = a; target.x = 100
+        var fresh = target; fresh.generation = 21
+        state.generation = 21
+        accept(state) // The consumed operation token clears ordinary old UI state.
+        let first = completeTeleportRefresh(fresh, target: target, savedBefore: before,
+                                            expectedPID: 54046, expectedBuild: 68974)
+        let kept = first && saved[0]?.x == 10 && saved[1]?.x == 40 && saved[2] == nil
+            && saved[0]?.generation == 21 && saved[1]?.generation == 21
+            && lastPosition?.x == 100 && hw_ui_enabled(control(ID.goBase)) != 0
+        let rebound = saved
+        var returnTarget = a; returnTarget.generation = 21
+        var returned = returnTarget; returned.generation = 22
+        state.generation = 22
+        accept(state)
+        let second = completeTeleportRefresh(returned, target: returnTarget, savedBefore: rebound,
+                                             expectedPID: 54046, expectedBuild: 68974)
+        let immediateReturn = second && lastPosition?.x == 10 && saved[1]?.x == 40
+            && saved[1]?.generation == 22 && hw_ui_enabled(control(ID.goBase + 1)) != 0
+        state.generation = 23
+        accept(state) // An unrelated generation change must not rebind anything.
+        let unrelatedCleared = lastPosition == nil && saved.allSatisfy { $0 == nil }
+            && hw_ui_enabled(control(ID.goBase)) == 0
+        let failedReadCleared = !completeTeleportRefresh(nil, target: returnTarget, savedBefore: rebound,
+                                                        expectedPID: 54046, expectedBuild: 68974)
+            && lastPosition == nil && saved.allSatisfy { $0 == nil }
+        state.generation = 24
+        accept(state)
+        var extraInvalidation = returned; extraInvalidation.generation = 24
+        let extraRejected = !completeTeleportRefresh(extraInvalidation, target: returnTarget,
+            savedBefore: rebound, expectedPID: 54046, expectedBuild: 68974)
+        state.currentMapID = 0; state.generation = 22
+        accept(state)
+        let otherMapRejected = !completeTeleportRefresh(returned, target: returnTarget,
+            savedBefore: rebound, expectedPID: 54046, expectedBuild: 68974)
+        state.currentMapID = nil
+        accept(state)
+        let unknownMapRejected = !completeTeleportRefresh(returned, target: returnTarget,
+            savedBefore: rebound, expectedPID: 54046, expectedBuild: 68974)
+        state.currentMapID = 1; state.pid = 54047
+        accept(state)
+        let changedSessionRejected = !completeTeleportRefresh(returned, target: returnTarget,
+            savedBefore: rebound, expectedPID: 54046, expectedBuild: 68974)
+        let passed = kept && immediateReturn && unrelatedCleared && failedReadCleared
+            && extraRejected && otherMapRejected && unknownMapRejected && changedSessionRejected
+        if !passed { smokeExitStatus = 2 }
+        ("UI regression saved-slot continuity after confirmed teleport [" + AppLanguage.current.rawValue
+            + "]: " + (passed ? "passed" : "FAILED")).withCString { hw_ui_smoke_note($0) }
+    }
+
     private func accept(_ value: EngineSnapshot) {
-        let changedContext = value.pid != snapshot.pid || value.build != snapshot.build
-            || !value.attached
-            || (lastPosition != nil && value.generation != lastPosition!.generation)
+        let connectionChanged = value.pid != snapshot.pid || value.build != snapshot.build
+            || value.attached != snapshot.attached
+        let mapChanged = (value.attached || snapshot.attached)
+            && value.currentMapID != snapshot.currentMapID
+        let positionChanged = lastPosition != nil && value.generation != lastPosition!.generation
         snapshot = value
-        if changedContext {
+        if connectionChanged || mapChanged || positionChanged || !value.attached && lastPosition != nil {
             lastPosition = nil
             saved = [nil, nil, nil]
+            for id in [ID.x, ID.y, ID.z] { set(id, "") }
+        }
+        if connectionChanged || mapChanged {
+            selectedLocationID = nil
+            mapSelection = nil
+            configureFilters()
         }
         render()
     }
@@ -522,6 +666,7 @@ private final class WindowsApplication {
     private var positionIsCurrent: Bool {
         guard let position = lastPosition else { return false }
         return snapshot.attached && snapshot.ready && snapshot.generation == position.generation
+            && snapshot.currentMapID == position.mapID
     }
 
     private var teleportAllowed: Bool {
@@ -546,6 +691,7 @@ private final class WindowsApplication {
             || !snapshot.active && !snapshot.flyActive && !snapshot.pendingRestore))
         enable(ID.connect, idle && (snapshot.attached || (selectedProcess.map { $0.supported != 0 } ?? false)))
         enable(ID.cancel, busy && !closing)
+        enable(ID.map, !closing && !snapshot.attached)
         enable(ID.speed, speedWriting)
         hw_ui_check(control(ID.speed), snapshot.active ? 1 : 0)
         enable(ID.slider, speedWriting)
@@ -591,12 +737,18 @@ private final class WindowsApplication {
     }
 
     private func familyLocations() -> [TeleportLocation] {
-        guard snapshot.build != 0 else { return catalog }
+        // A valid map zero is different from an unknown map. Do not call the
+        // position-read API here: map browsing must never acquire a TP token.
+        guard snapshot.attached else { return catalog }
+        guard let mapID = snapshot.currentMapID else { return [] }
         let family = snapshot.build == 68974 ? "midnight" : "forever"
-        return catalog.filter { $0.clientFamilies?.contains(family) ?? true }
+        return catalog.filter { $0.mapID == mapID && ($0.clientFamilies?.contains(family) ?? true) }
     }
 
     private func configureFilters() {
+        let wasUpdating = updating
+        updating = true
+        defer { updating = wasUpdating }
         let locations = familyLocations()
         let categories = Array(Set(locations.map(\.category))).sorted()
         categoryKeys = [nil] + categories.map { Optional($0) }
@@ -604,12 +756,24 @@ private final class WindowsApplication {
         combo(ID.category, [T("Все категории", "All categories")] + categories.map { category in
             locations.first(where: { $0.category == category })?.displayCategory ?? category
         }, selected: categoryKeys.firstIndex(where: { $0 == categorySelection }) ?? 0)
-        let maps = Array(Set(locations.map(\.mapID))).sorted()
-        mapKeys = [nil] + maps.map { Optional($0) }
-        if let selected = mapSelection, !maps.contains(selected) { mapSelection = nil }
-        combo(ID.map, [T("Все карты", "All maps")] + maps.map { id in
-            (locations.first(where: { $0.mapID == id })?.displayMap ?? String(id)) + " · " + String(id)
-        }, selected: mapKeys.firstIndex(where: { $0 == mapSelection }) ?? 0)
+        if snapshot.attached {
+            mapSelection = snapshot.currentMapID
+            if let mapID = snapshot.currentMapID {
+                mapKeys = [mapID]
+                combo(ID.map, [(locations.first?.displayMap ?? T("Текущая карта", "Current map"))
+                    + " · " + String(mapID)], selected: 0)
+            } else {
+                mapKeys = []
+                combo(ID.map, [T("Карта пока неизвестна", "Current map is not known yet")], selected: 0)
+            }
+        } else {
+            let maps = Array(Set(locations.map(\.mapID))).sorted()
+            mapKeys = [nil] + maps.map { Optional($0) }
+            if let selected = mapSelection, !maps.contains(selected) { mapSelection = nil }
+            combo(ID.map, [T("Все карты", "All maps")] + maps.map { id in
+                (locations.first(where: { $0.mapID == id })?.displayMap ?? String(id)) + " · " + String(id)
+            }, selected: mapKeys.firstIndex(where: { $0 == mapSelection }) ?? 0)
+        }
         filterLocations()
     }
 
@@ -618,7 +782,7 @@ private final class WindowsApplication {
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
         visibleLocations = familyLocations().filter {
             (categorySelection == nil || $0.category == categorySelection)
-                && (mapSelection == nil || $0.mapID == mapSelection)
+                && (snapshot.attached || mapSelection == nil || $0.mapID == mapSelection)
                 && (query.isEmpty || $0.matches(query))
         }
         hw_ui_list_reset(control(ID.locations))
@@ -708,11 +872,58 @@ private final class WindowsApplication {
     private func teleport(to position: HWPosition) {
         guard teleportAllowed, position.generation == snapshot.generation,
               position.mapID == lastPosition?.mapID else { return }
+        let savedBefore = saved
+        let expectedPID = snapshot.pid, expectedBuild = snapshot.build
         perform({ engine in
             var target = position
-            _ = hw_engine_teleport(engine, &target)
-            return nil
+            // Exactly one write attempt. Only a confirmed explicit teleport
+            // permits this subsequent read to acquire a fresh operation token.
+            guard hw_engine_teleport(engine, &target) != 0 else { return nil }
+            var refreshed = HWPosition()
+            guard hw_engine_read_position(engine, &refreshed) != 0 else { return nil }
+            return refreshed
+        }, completion: { [weak self] refreshed in
+            _ = self?.completeTeleportRefresh(refreshed, target: position, savedBefore: savedBefore,
+                                             expectedPID: expectedPID, expectedBuild: expectedBuild)
         })
+    }
+
+    /// Called only by the explicit successful-TP/read chain (or synthetic UI
+    /// tests). An arbitrary read or generation change never rebinds saved slots.
+    @discardableResult
+    private func completeTeleportRefresh(_ refreshed: HWPosition?, target: HWPosition,
+                                         savedBefore: [HWPosition?], expectedPID: Int32,
+                                         expectedBuild: Int32) -> Bool {
+        let expectedGeneration: UInt64 = target.generation == UInt64.max ? 1 : target.generation + 1
+        guard let refreshed, target.generation != 0,
+              refreshed.generation == expectedGeneration,
+              refreshed.mapID == target.mapID,
+              !closing, snapshot.attached, snapshot.ready, snapshot.teleportReady,
+              snapshot.pid == expectedPID, snapshot.build == expectedBuild,
+              snapshot.currentMapID == target.mapID,
+              snapshot.generation == refreshed.generation, !snapshot.pendingRestore else {
+            lastPosition = nil
+            saved = [nil, nil, nil]
+            for id in [ID.x, ID.y, ID.z] { set(id, "") }
+            notice = snapshot.message + "\n" + T("Считай позицию заново перед следующим телепортом.",
+                                                "Read the position again before the next teleport.")
+            render()
+            return false
+        }
+        lastPosition = refreshed
+        saved = savedBefore.map { old in
+            guard var position = old, position.mapID == target.mapID,
+                  position.generation == target.generation else { return nil }
+            position.generation = refreshed.generation
+            return position
+        }
+        set(ID.x, localizedCoordinate(Double(refreshed.x)))
+        set(ID.y, localizedCoordinate(Double(refreshed.y)))
+        set(ID.z, localizedCoordinate(Double(refreshed.z)))
+        notice = T("Координаты обновлены. Сохранённые точки доступны; сделай шаг в игре.",
+                   "Position refreshed. Saved locations remain available; take a step in game.")
+        render()
+        return true
     }
 
     private func teleportCoordinates() {
@@ -797,7 +1008,9 @@ private final class WindowsApplication {
                 if smokeTicks == 4 { exerciseSmokeUIState(unicode: true) }
                 if smokeTicks == 6 { exerciseSmokeUIState(unicode: true, readOnlyReady: true) }
                 if smokeTicks == 8 { exerciseExperimentalUIState() }
-                if smokeTicks >= 10 && !busy && !tickPending { requestClose() }
+                if smokeTicks == 10 { exerciseMapScopeUIState() }
+                if smokeTicks == 12 { exerciseTeleportSlotUIState() }
+                if smokeTicks >= 14 && !busy && !tickPending { requestClose() }
                 return 0
             }
             if smokeTest && smokeTicks >= 8 && !busy && !tickPending { requestClose() }

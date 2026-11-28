@@ -11,6 +11,9 @@ extern "C" {
  * out of this header so Swift's Clang importer never parses Windows.h. */
 extern intptr_t hwow_swift_window_proc(uintptr_t window, uint32_t message,
                                       uintptr_t wparam, intptr_t lparam);
+/* Observational map lookup on the serial engine queue. Status 1 means *map_id
+ * is valid, including map 0. Does not grant or invalidate a teleport token. */
+int32_t hw_windows_current_map(HWEngine *engine, uint32_t *map_id);
 int32_t hw_ui_dpi(uintptr_t window);
 uintptr_t hw_ui_make_window(const uint16_t *title, int32_t width, int32_t height);
 uintptr_t hw_ui_control(uintptr_t parent, int32_t identifier, int32_t kind, const uint16_t *text);

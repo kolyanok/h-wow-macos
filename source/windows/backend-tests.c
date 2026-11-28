@@ -621,6 +621,109 @@ static void shipping_capability_variant(void) {
     hw_engine_destroy(f.engine);
 }
 
+static void current_map_observation(void) {
+    HWRawFixture f;
+    raw_fixture(&f, true);
+    HWEngine *e = f.engine;
+    uint64_t generation = e->generation;
+    HWSnapshot original_bound = e->bound;
+    char original_message[sizeof(e->message)];
+    memcpy(original_message, e->message, sizeof(original_message));
+    uint32_t map = UINT32_MAX;
+    assert(!e->ready && !e->position_read);
+    raw_u32(f.context, 0x20, 0);
+    assert(hw_windows_current_map(e, &map) && map == 0);
+    raw_u32(f.context, 0x20, 1);
+    assert(hw_windows_current_map(e, &map) && map == 1);
+    assert(!e->ready && !e->position_read && e->generation == generation);
+    assert(!memcmp(&e->bound, &original_bound, sizeof(original_bound)));
+    assert(!strcmp(e->message, original_message));
+
+    assert(hw_engine_discover(e, NULL, NULL));
+    HWPosition position;
+    assert(hw_engine_read_position(e, &position));
+    generation = position.generation;
+    raw_u32(f.context, 0x20, 0);
+    assert(hw_windows_current_map(e, &map) && map == 0);
+    assert(e->position_read && e->generation == generation && e->bound.map == 1);
+
+    raw_u64(f.globals, 0, 0); /* World unavailable, retained context is not used. */
+    map = UINT32_MAX;
+    assert(!hw_windows_current_map(e, &map) && map == UINT32_MAX);
+    assert(e->position_read && e->generation == generation);
+    assert(!hw_windows_current_map(e, NULL));
+    assert(!hw_windows_current_map(NULL, &map));
+    raw_u64(f.globals, 0, RAW_CONTEXT);
+    e->ready = false; /* Scope changed: map filtering still works before Find. */
+    assert(hw_windows_current_map(e, &map) && map == 0 && !e->ready);
+    e->attached = false;
+    assert(!hw_windows_current_map(e, &map));
+    e->attached = true;
+    f.profile.read_layout_verified = false;
+    assert(!hw_windows_current_map(e, &map));
+    assert(f.memory.writes == 0);
+    hw_engine_destroy(e);
+}
+
+static void teleport_refresh_scope(void) {
+    /* A TP consumes an operation token. A fresh same-map read can authorize the
+     * next explicit action while coordinates saved by the UI remain unchanged. */
+    HWRawFixture f;
+    raw_fixture(&f, true);
+    f.profile.teleport_verified = true;
+    assert(hw_engine_discover(f.engine, NULL, NULL));
+    HWPosition target, refreshed;
+    assert(hw_engine_read_position(f.engine, &target));
+    HWPosition consumed = target;
+    target.x += 1.0f;
+    assert(hw_engine_teleport(f.engine, &target));
+    assert(!f.engine->position_read && f.engine->generation != consumed.generation);
+    assert(!hw_engine_teleport(f.engine, &consumed) && f.memory.writes == 1);
+    assert(hw_engine_read_position(f.engine, &refreshed));
+    uint64_t successor = consumed.generation + UINT64_C(1);
+    if (!successor) successor = 1;
+    assert(refreshed.mapID == target.mapID && refreshed.generation == f.engine->generation);
+    assert(refreshed.generation == successor && refreshed.x == target.x);
+    assert(f.engine->position_read && f.memory.writes == 1);
+    hw_engine_destroy(f.engine);
+
+    /* Same player/GUID/map is insufficient after a world-context replacement. */
+    raw_fixture(&f, true);
+    f.profile.teleport_verified = true;
+    assert(hw_engine_discover(f.engine, NULL, NULL));
+    assert(hw_engine_read_position(f.engine, &target));
+    target.x += 1.0f;
+    assert(hw_engine_teleport(f.engine, &target));
+    raw_u64(f.globals, 0, RAW_CONTEXT_2);
+    assert(!hw_engine_read_position(f.engine, &refreshed));
+    assert(!hw_engine_is_ready(f.engine) && !f.engine->position_read && f.memory.writes == 1);
+    hw_engine_destroy(f.engine);
+
+    /* A read can succeed on a new map. UI preservation must also require the
+     * newly read map to equal the explicit teleport target's original map. */
+    raw_fixture(&f, true);
+    f.profile.teleport_verified = true;
+    assert(hw_engine_discover(f.engine, NULL, NULL));
+    assert(hw_engine_read_position(f.engine, &target));
+    target.x += 1.0f;
+    assert(hw_engine_teleport(f.engine, &target));
+    raw_u32(f.context, 0x20, 1);
+    assert(hw_engine_read_position(f.engine, &refreshed));
+    assert(refreshed.mapID != target.mapID && refreshed.generation != target.generation);
+    assert(f.memory.writes == 1);
+    hw_engine_destroy(f.engine);
+
+    raw_fixture(&f, true);
+    f.profile.teleport_verified = true;
+    assert(hw_engine_discover(f.engine, NULL, NULL));
+    assert(hw_engine_read_position(f.engine, &target));
+    f.memory.fail_write = 1;
+    assert(!hw_engine_teleport(f.engine, &target));
+    assert(!f.engine->position_read && f.engine->generation != target.generation);
+    assert(!hw_engine_teleport(f.engine, &target) && f.memory.writes == 1);
+    hw_engine_destroy(f.engine);
+}
+
 int main(void) {
     profile_and_bounds();
     speed_restoration();
@@ -629,6 +732,8 @@ int main(void) {
     midnight_resolver_core();
     midnight_resolver_edges();
     shipping_capability_variant();
+    current_map_observation();
+    teleport_refresh_scope();
     puts("Windows backend fixtures passed: unverified-profile gate, identity/map/generation guards, speed rollback/restoration, one-shot teleport and flight cleanup.");
     return 0;
 }

@@ -2,11 +2,11 @@
 
 This preview contains a Swift interface with native Windows controls and a C engine. You can browse the English/Russian interface and the existing 99-record teleport catalog.
 
-**TEST BUILD: the branch CI package enables experimental speedhack and teleport for manual testing. Neither feature has been tested against the live client. Flyhack and wall climb remain disabled.** This package is a branch artifact, not a public release.
+**TEST BUILD: the branch CI package enables experimental speedhack and teleport for manual testing. The user reports that the test build works in their manual test; live writes have not been independently validated. Flyhack and wall climb remain disabled.** This package is a branch artifact, not a public release.
 
-Character coordinates, map ID and observed run/flight speed values have passed a live read-only production-engine check under CrossOver. Those results validate reads only. Speed and teleport writes may fail or cause a disconnect or ban; no ban-free behavior is claimed. Native CI for this updated profile and test build is pending.
+Character coordinates, map ID and observed run/flight speed values have passed a live read-only production-engine check under CrossOver. Those results validate reads only. The manual report does not establish behavior across features or servers, or protection from disconnects or bans. Native CI passed for the preceding test build; the current-map catalog update is pending a new build.
 
-Prior Firestorm testing reported a disconnect and ban when speedhack was combined with a flying mount. Windows live writes remain untested; this test build does not establish server-safe behavior.
+Prior Firestorm testing reported a disconnect and ban when speedhack was combined with a flying mount. The Windows manual test does not establish server-safe behavior.
 
 ## Target client and current status
 
@@ -20,19 +20,19 @@ Other executable hashes are rejected. No macOS memory offsets are substituted.
 
 | Component | Status |
 | --- | --- |
-| Native Windows interface, English/Russian | Included; updated build and UI-state checks pending |
-| Catalog browsing, search and filters | Included; all 99 bilingual records are validated |
+| Native Windows interface, English/Russian | Previous test build passed CI; current-map update pending |
+| Catalog browsing, search and filters | 99 validated bilingual records; connected catalog automatically uses the current map |
 | Exact target executable recognition | Implemented |
 | Character coordinates and map | Read-only layout confirmed at two live positions; production live reads passed under CrossOver |
 | Observed run/flight speed values | Production live reads passed under CrossOver |
-| Speedhack and teleport | Enabled only by the experimental-writes build; live behavior untested |
+| Speedhack and teleport | Enabled only by the experimental-writes build; manual user report, no independent live-write validation |
 | Flyhack | Disabled |
 | Wall climb | Unavailable |
 | Swift interface under CrossOver | Uses Win32 language preferences to avoid Wine's CFPreferences startup failure; verify the packaged build in the intended bottle |
 
 The read-only resolver validates the player GUID, object-manager generation and world scope, plus the movement owner's pointer and alias. A changed session or inconsistent snapshot must fail the read instead of using cached pointers. The live layout check included an approximately 36.9-metre walk between two independently checked positions.
 
-The production C API passed attach, discovery, three position/speed samples and clean detach against the live target under CrossOver. Speed, flight and teleport readiness remained false throughout that read-only check. Native CI for this update is still pending. **No live game memory writes have been validated.**
+The production C API passed attach, discovery, three position/speed samples and clean detach against the live target under CrossOver. Speed, flight and teleport readiness remained false throughout that read-only check. **No live game memory writes have been independently validated.**
 
 ## Run a packaged preview
 
@@ -42,6 +42,10 @@ The production C API passed attach, discovery, three position/speed samples and 
 4. Start the exact supported client, enter the world, select its process and connect. Read the position once the current character has been verified.
 
 The interface can be inspected without launching a game. It never selects or connects to a process automatically, and connecting does not enable speed or teleport automatically. Disconnect/reconnect or discover again after logout, character changes or relogin, then read the position again. Teleport requires a fresh position, the same map, no transport/parent and zero movement flags.
+
+While connected, catalog destinations automatically follow the verified current map, including map ID 0. The map selector is locked to that map, while search and category filters remain available. If the map is unknown, the destination list clears; disconnect to browse every map again. This automatic map read does not arm teleport: use **Read position** to initialize teleporting.
+
+After a successful teleport, the UI automatically reads the position again. If the same character/map session is confirmed, saved slots remain available and the next teleport needs no additional manual read. Failed or inconsistent verification clears the state and requires a new read; there is no automatic teleport retry. Map, character and session changes still clear saved positions.
 
 ## Build from source
 

@@ -64,7 +64,7 @@ jobs:
                 if ($ErrorText) { Write-Host $ErrorText }
                 if ($Process.ExitCode -ne 0) { throw "Packaged UI smoke test failed ($Mode, $Language): $($Process.ExitCode)" }
                 if ($Mode -eq '--smoke-ui-states') {
-                  foreach ($Label in @('connected discovery-refused status', 'connected Unicode status', 'read-only profile Unicode status', 'experimental capability and position-token gates')) {
+                  foreach ($Label in @('connected discovery-refused status', 'connected Unicode status', 'read-only profile Unicode status', 'experimental capability and position-token gates', 'current-map scope and filter intersection', 'saved-slot continuity after confirmed teleport')) {
                     if (-not $OutputText -or -not $OutputText.Contains("UI regression $Label [$Language]: passed")) {
                       throw "Missing UI state regression confirmation ($Label, $Language)."
                     }
