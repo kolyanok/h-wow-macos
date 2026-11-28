@@ -7,3 +7,6 @@ build/
 *.log
 *-inspect.json
 speed-diagnostic.json
+
+# Windows build output
+dist/

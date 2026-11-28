@@ -1,0 +1,42 @@
+param([string]$BuildDirectory = "")
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+& (Join-Path $PSScriptRoot 'build-windows.ps1') -PrepareEnvironmentOnly
+if (-not $?) { throw 'Windows build environment initialization failed.' }
+
+$OwnBuildDirectory = -not $BuildDirectory
+if ($OwnBuildDirectory) {
+    $BuildDirectory = Join-Path ([IO.Path]::GetTempPath()) ('hwow-windows-tests-' + [Guid]::NewGuid().ToString('N'))
+}
+New-Item -ItemType Directory -Path $BuildDirectory -Force | Out-Null
+$ProjectRoot = Split-Path $PSScriptRoot -Parent
+$SwiftCompiler = (Get-Command swiftc.exe -ErrorAction Stop).Source
+$ClangCompiler = Join-Path (Split-Path $SwiftCompiler -Parent) 'clang.exe'
+if (-not (Test-Path $ClangCompiler)) { $ClangCompiler = (Get-Command clang.exe -ErrorAction Stop).Source }
+
+try {
+    $FixtureSource = Join-Path $PSScriptRoot 'windows\backend-tests.c'
+    if (-not (Test-Path $FixtureSource)) { throw 'Windows backend fixtures are missing.' }
+    $FixtureExe = Join-Path $BuildDirectory 'backend-tests.exe'
+    $CompilerArguments = @('--target=x86_64-pc-windows-msvc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
+        '-DUNICODE', '-D_UNICODE', '-D_WIN32_WINNT=0x0A00', '-D_CRT_SECURE_NO_WARNINGS', $FixtureSource,
+        '-o', $FixtureExe, '-lbcrypt', '-lversion', '-lpsapi', '-ladvapi32')
+    & $ClangCompiler @CompilerArguments
+    if ($LASTEXITCODE -ne 0) { throw 'Windows backend fixtures did not compile.' }
+    & $FixtureExe
+    if ($LASTEXITCODE -ne 0) { throw 'Windows backend fixtures failed.' }
+
+    & python.exe (Join-Path $ProjectRoot 'tests\check_catalog.py')
+    if ($LASTEXITCODE -ne 0) { throw 'Bilingual catalog validation failed.' }
+
+    $LocalizationExe = Join-Path $BuildDirectory 'localization-tests.exe'
+    & $SwiftCompiler -swift-version 5 -module-cache-path (Join-Path $BuildDirectory 'swift-cache') `
+        (Join-Path $PSScriptRoot 'Localization.swift') (Join-Path $ProjectRoot 'tests\LocalizationTests.swift') -o $LocalizationExe
+    if ($LASTEXITCODE -ne 0) { throw 'Localization tests did not compile.' }
+    & $LocalizationExe
+    if ($LASTEXITCODE -ne 0) { throw 'Localization tests failed.' }
+    Write-Host 'Windows backend, localization and bilingual catalog tests passed.'
+} finally {
+    if ($OwnBuildDirectory -and (Test-Path $BuildDirectory)) { Remove-Item $BuildDirectory -Recurse -Force }
+}

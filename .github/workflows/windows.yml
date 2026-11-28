@@ -1,0 +1,67 @@
+name: Windows Swift preview
+
+on:
+  push:
+    branches: [windows-midnight]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'source/windows/**'
+      - 'source/*-windows.ps1'
+      - 'source/Localization.swift'
+      - 'source/engine.h'
+      - 'resources/TeleportLocations.json'
+      - 'tests/**'
+      - '.github/workflows/windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install Swift for Windows x64
+        uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        with:
+          swift-version: swift-6.4.3-release
+          swift-build: 6.4.3-RELEASE
+          build_arch: amd64
+          cache: 'true'
+      - name: Build and test
+        shell: pwsh
+        run: ./source/build-windows.ps1
+      - name: Smoke test packaged app
+        shell: pwsh
+        run: |
+          $App = Join-Path $PWD 'dist\H-WoW-Windows-x64\HWoW.exe'
+          $OriginalPath = $env:Path
+          try {
+            # Test the delivered DLLs rather than a runtime found in Swift's PATH.
+            $env:Path = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\Wbem"
+            foreach ($Language in @('en', 'ru')) {
+              $Process = Start-Process -FilePath $App -ArgumentList @('--smoke-test', '--language', $Language) -WorkingDirectory (Split-Path $App -Parent) -PassThru
+              if (-not $Process.WaitForExit(15000)) {
+                $Process.Kill()
+                throw "Packaged UI smoke test timed out ($Language)."
+              }
+              if ($Process.ExitCode -ne 0) { throw "Packaged UI smoke test failed ($Language): $($Process.ExitCode)" }
+            }
+          } finally {
+            $env:Path = $OriginalPath
+          }
+      - name: Upload Windows preview
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: H-WoW-Windows-x64-preview
+          path: dist/H-WoW-Windows-x64/
+          if-no-files-found: error
+          retention-days: 14

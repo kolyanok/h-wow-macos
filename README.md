@@ -73,6 +73,8 @@ The following describes behavior reported by the author during live use, rather 
 
 ## Build and test
 
+An experimental Swift Windows target is being developed separately. See [WINDOWS.md](WINDOWS.md) for its exact client target, current limitations and build instructions.
+
 Install Apple's Command Line Tools, then run from the repository root:
 
 ```sh
