@@ -62,13 +62,22 @@ try {
         (Join-Path $PSScriptRoot "windows\engine_windows.c"), '-o', $BackendObject)
     Invoke-Checked $ClangCompiler $CArguments
 
+    # Keep Win32 SDK headers in a normal C translation unit. The Swift bridge
+    # exports fixed-width/POD types only, avoiding SDK Clang-module visibility
+    # differences while Swift retains control creation, layout and app state.
+    $UIObject = Join-Path $BuildDirectory "windows_ui.obj"
+    $UIArguments = @('--target=x86_64-pc-windows-msvc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
+        '-DUNICODE', '-D_UNICODE', '-D_WIN32_WINNT=0x0A00', '-D_CRT_SECURE_NO_WARNINGS', '-c',
+        (Join-Path $PSScriptRoot "windows\windows_ui.c"), '-o', $UIObject)
+    Invoke-Checked $ClangCompiler $UIArguments
+
     $ExePath = Join-Path $StageDirectory "HWoW.exe"
     $SwiftArguments = @('-swift-version', '5', '-O', '-target', 'x86_64-unknown-windows-msvc',
         '-module-cache-path', (Join-Path $BuildDirectory 'swift-cache'),
         '-Xcc', '-DUNICODE', '-Xcc', '-D_UNICODE', '-Xcc', '-D_WIN32_WINNT=0x0A00',
         '-import-objc-header', (Join-Path $PSScriptRoot 'windows\WindowsBridge.h'),
         (Join-Path $PSScriptRoot 'Localization.swift'), (Join-Path $PSScriptRoot 'windows\App.swift'),
-        $BackendObject, '-o', $ExePath,
+        $BackendObject, $UIObject, '-o', $ExePath,
         '-Xlinker', '/SUBSYSTEM:WINDOWS', '-Xlinker', '/ENTRY:mainCRTStartup',
         '-luser32', '-lgdi32', '-lcomctl32', '-lbcrypt', '-lversion', '-lpsapi', '-ladvapi32')
     Invoke-Checked $SwiftCompiler $SwiftArguments

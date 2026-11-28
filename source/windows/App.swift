@@ -1,6 +1,5 @@
 import Foundation
 import Dispatch
-import WinSDK
 
 private let uiCompletionMessage: UInt32 = 0x8001
 private var currentWindowsApplication: WindowsApplication?
@@ -805,11 +804,11 @@ private enum HWoWWindowsMain {
         }
         let application = WindowsApplication()
         currentWindowsApplication = application
-        guard application.open() else { ExitProcess(1) }
+        guard application.open() else { hw_ui_exit(1); return }
         let result = hw_ui_loop(application.window)
         application.releaseFonts()
         currentWindowsApplication = nil
-        if result != 0 { ExitProcess(UInt32(bitPattern: result)) }
+        if result != 0 { hw_ui_exit(result) }
     }
 }
 

@@ -1,8 +1,8 @@
 # Windows Swift UI integration
 
-The Windows UI is implemented in Swift with the Windows SDK. The C header is a thin ABI adapter; it does not own application state or layout. No SwiftWin32 or other GUI package is required.
+The Windows UI is implemented in Swift. The POD-only C header and windows_ui.c are thin ABI adapters to the Windows SDK; they do not own application state or layout. No SwiftWin32 or other GUI package is required.
 
-Compile source/Localization.swift and source/windows/App.swift together, using Swift 5 language mode with a current Windows Swift toolchain. Import source/windows/WindowsBridge.h as the Clang bridging header. Link the Windows engine object and user32, gdi32 and comctl32. The UI uses the unchanged public API in source/engine.h.
+Compile source/Localization.swift and source/windows/App.swift together, using Swift 5 language mode with a current Windows Swift toolchain. Import source/windows/WindowsBridge.h as the Clang bridging header. Compile source/windows/windows_ui.c as ordinary C, then link its object, the Windows engine object and user32, gdi32 and comctl32. The UI uses the unchanged public API in source/engine.h.
 
 Place resources/TeleportLocations.json next to the executable in a resources directory. Both languages and all 99 records are decoded; an attached client's family filters the visible catalog. The Windows port initially targets Midnight, while unattached browsing can show the whole catalog.
 
