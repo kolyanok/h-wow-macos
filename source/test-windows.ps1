@@ -31,8 +31,15 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Bilingual catalog validation failed.' }
 
     $LocalizationExe = Join-Path $BuildDirectory 'localization-tests.exe'
+    $PreferencesObject = Join-Path $BuildDirectory 'preferences_windows.obj'
+    & $ClangCompiler --target=x86_64-pc-windows-msvc -std=c11 -O2 -Wall -Wextra -Werror `
+        -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -D_CRT_SECURE_NO_WARNINGS -c `
+        (Join-Path $PSScriptRoot 'windows\preferences_windows.c') -o $PreferencesObject
+    if ($LASTEXITCODE -ne 0) { throw 'Windows preferences adapter did not compile.' }
     & $SwiftCompiler -swift-version 5 -module-cache-path (Join-Path $BuildDirectory 'swift-cache') `
-        (Join-Path $PSScriptRoot 'Localization.swift') (Join-Path $ProjectRoot 'tests\LocalizationTests.swift') -o $LocalizationExe
+        -import-objc-header (Join-Path $PSScriptRoot 'windows\WindowsBridge.h') `
+        (Join-Path $PSScriptRoot 'Localization.swift') (Join-Path $ProjectRoot 'tests\LocalizationTests.swift') `
+        $PreferencesObject -ladvapi32 -o $LocalizationExe
     if ($LASTEXITCODE -ne 0) { throw 'Localization tests did not compile.' }
     & $LocalizationExe
     if ($LASTEXITCODE -ne 0) { throw 'Localization tests failed.' }

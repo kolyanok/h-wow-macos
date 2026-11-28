@@ -71,13 +71,19 @@ try {
         (Join-Path $PSScriptRoot "windows\windows_ui.c"), '-o', $UIObject)
     Invoke-Checked $ClangCompiler $UIArguments
 
+    $PreferencesObject = Join-Path $BuildDirectory "preferences_windows.obj"
+    $PreferencesArguments = @('--target=x86_64-pc-windows-msvc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
+        '-DUNICODE', '-D_UNICODE', '-D_WIN32_WINNT=0x0A00', '-D_CRT_SECURE_NO_WARNINGS', '-c',
+        (Join-Path $PSScriptRoot "windows\preferences_windows.c"), '-o', $PreferencesObject)
+    Invoke-Checked $ClangCompiler $PreferencesArguments
+
     $ExePath = Join-Path $StageDirectory "HWoW.exe"
     $SwiftArguments = @('-swift-version', '5', '-O', '-target', 'x86_64-unknown-windows-msvc',
         '-module-cache-path', (Join-Path $BuildDirectory 'swift-cache'),
         '-Xcc', '-DUNICODE', '-Xcc', '-D_UNICODE', '-Xcc', '-D_WIN32_WINNT=0x0A00',
         '-import-objc-header', (Join-Path $PSScriptRoot 'windows\WindowsBridge.h'),
         (Join-Path $PSScriptRoot 'Localization.swift'), (Join-Path $PSScriptRoot 'windows\App.swift'),
-        $BackendObject, $UIObject, '-o', $ExePath,
+        $BackendObject, $UIObject, $PreferencesObject, '-o', $ExePath,
         '-Xlinker', '/SUBSYSTEM:WINDOWS', '-Xlinker', '/ENTRY:mainCRTStartup',
         '-luser32', '-lgdi32', '-lcomctl32', '-lbcrypt', '-lversion', '-lpsapi', '-ladvapi32')
     Invoke-Checked $SwiftCompiler $SwiftArguments
@@ -102,7 +108,7 @@ try {
     foreach ($Name in @('LICENSE', 'THIRD_PARTY_NOTICES.md')) {
         Copy-Item (Join-Path $ProjectRoot $Name) $StageDirectory
     }
-    $WindowsReadme = Join-Path $PSScriptRoot "windows\README-UI.md"
+    $WindowsReadme = Join-Path $PSScriptRoot "windows\README-PREVIEW.md"
     if (Test-Path $WindowsReadme) { Copy-Item $WindowsReadme (Join-Path $StageDirectory "README-Windows.md") }
 
     $TargetInfoText = & $SwiftCompiler -print-target-info -target x86_64-unknown-windows-msvc

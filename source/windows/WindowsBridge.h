@@ -48,6 +48,10 @@ void hw_ui_quit(void);
 intptr_t hw_ui_default(uintptr_t window, uint32_t message, uintptr_t wp, intptr_t lp);
 int32_t hw_ui_loop(uintptr_t window);
 void hw_ui_exit(int32_t status);
+/* 0 = no saved choice, 1 = English, 2 = Russian. Per-user application setting. */
+int32_t hw_preferences_language(void);
+int32_t hw_preferences_system_russian(void);
+void hw_preferences_set_language(int32_t language);
 
 #ifdef __cplusplus
 }
