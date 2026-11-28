@@ -15,6 +15,7 @@
 #include <libloaderapi.h>
 #include <commctrl.h>
 #include <stdint.h>
+#include <string.h>
 #include "WindowsBridge.h"
 
 
@@ -110,6 +111,7 @@ int32_t hw_ui_get_text(uintptr_t handle, uint16_t *text, int32_t capacity) {
     return (int32_t)GetWindowTextW((HWND)handle, (LPWSTR)text, capacity);
 }
 void hw_ui_enable(uintptr_t handle, int32_t enabled) { EnableWindow((HWND)handle, enabled != 0); }
+int32_t hw_ui_enabled(uintptr_t handle) { return IsWindowEnabled((HWND)handle) != FALSE; }
 void hw_ui_check(uintptr_t handle, int32_t checked) {
     SendMessageW((HWND)handle, BM_SETCHECK, checked ? BST_CHECKED : BST_UNCHECKED, 0);
 }
@@ -184,3 +186,11 @@ int32_t hw_ui_loop(uintptr_t window) {
 }
 
 void hw_ui_exit(int32_t status) { ExitProcess((UINT)status); }
+
+void hw_ui_smoke_note(const char *message) {
+    HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (!message || !output || output == INVALID_HANDLE_VALUE) return;
+    DWORD written = 0;
+    WriteFile(output, message, (DWORD)strlen(message), &written, NULL);
+    WriteFile(output, "\r\n", 2, &written, NULL);
+}

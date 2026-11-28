@@ -18,3 +18,5 @@ Live Windows verification is required before enabling a client profile or callin
 
 For a no-attachment runtime check, run HWoW.exe --smoke-test --language en and then the same command with ru. Each run creates the real controls, loads the catalog, processes at least eight timer events and closes normally. The process picker is never selected or connected automatically. The language argument uses the normal saved preference.
 
+Also run HWoW.exe --smoke-ui-states --language en and ru. This mode never enumerates or opens a game process. It renders synthetic connected/discovery-refused snapshots with every movement capability disabled, using dynamic C-string statuses and supplementary Unicode. It verifies GetWindowTextW returns the full text and that native movement controls stay disabled. Two “UI regression ... passed” lines are written to an inherited stdout handle. Exit 0 means success; exit 2 means a status round-trip or control-state regression; startup failures return 1. Shutdown uses the real unattached engine's normal cleanup.
+

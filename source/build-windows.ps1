@@ -1,7 +1,8 @@
 param(
     [string]$OutputDirectory = "",
     [switch]$SkipTests,
-    [switch]$PrepareEnvironmentOnly
+    [switch]$PrepareEnvironmentOnly,
+    [switch]$BuildDiagnostics
 )
 
 $ErrorActionPreference = "Stop"
@@ -101,6 +102,50 @@ try {
 </assembly>
 '@ | Set-Content -Path $ManifestPath -Encoding utf8
     Invoke-Checked (Get-Command mt.exe -ErrorAction Stop).Source @('-nologo', '-manifest', $ManifestPath, "-outputresource:$ExePath;#1")
+
+    if ($BuildDiagnostics) {
+        # Build the same UI states with the previous UTF-16 Array conversion.
+        # This executable is an explicitly separate diagnostic, never included
+        # in the application package. It uses the very same native objects,
+        # compiler options and runtime DLLs as the corrected executable.
+        $DiagnosticDirectory = Join-Path (Split-Path $OutputDirectory -Parent) 'H-WoW-UTF16-diagnostics'
+        New-Item -ItemType Directory -Path $DiagnosticDirectory -Force | Out-Null
+        $LegacyExe = Join-Path $DiagnosticDirectory 'HWoW-UTF16-before.exe'
+        $LegacyArguments = $SwiftArguments.Clone()
+        $OutputFlagIndex = [Array]::IndexOf($LegacyArguments, '-o')
+        if ($OutputFlagIndex -lt 0) { throw 'Missing Swift output argument for diagnostic build.' }
+        $LegacyArguments[$OutputFlagIndex + 1] = $LegacyExe
+        $LegacyArguments += @('-D', 'HWOW_LEGACY_UTF16')
+        Invoke-Checked $SwiftCompiler $LegacyArguments
+        Invoke-Checked (Get-Command mt.exe -ErrorAction Stop).Source @('-nologo', '-manifest', $ManifestPath, "-outputresource:$LegacyExe;#1")
+        Copy-Item $ExePath (Join-Path $DiagnosticDirectory 'HWoW-UTF16-after.exe') -Force
+        foreach ($Name in @('HWoW-UTF16-before.lib', 'HWoW-UTF16-before.exp')) {
+            $AuxiliaryFile = Join-Path $DiagnosticDirectory $Name
+            if (Test-Path $AuxiliaryFile) { Remove-Item $AuxiliaryFile -Force }
+        }
+        @'
+UTF-16 before/after diagnostic (not a distributable application package)
+
+Copy BOTH EXEs beside the HWoW.exe, runtime DLLs and resources from the Windows
+preview artifact produced by this SAME workflow run. Run them sequentially:
+
+HWoW-UTF16-before.exe --smoke-ui-states --language en
+HWoW-UTF16-after.exe  --smoke-ui-states --language en
+HWoW-UTF16-before.exe --smoke-ui-states --language ru
+HWoW-UTF16-after.exe  --smoke-ui-states --language ru
+
+The mode renders a connected/discovery-refused fixture and supplementary Unicode
+status, checks control availability and read-back text, then closes normally.
+It NEVER enumerates, attaches to, or writes to a running game process.
+Only the before EXE enables the old Array(string.utf16) helper. The after EXE is
+byte-identical to the packaged HWoW.exe. A before failure is diagnostic evidence;
+it is not required to fail on native Windows.
+'@ | Set-Content (Join-Path $DiagnosticDirectory 'README.txt') -Encoding utf8
+        @{ before_sha256=(Get-FileHash $LegacyExe -Algorithm SHA256).Hash.ToLowerInvariant();
+           after_sha256=(Get-FileHash $ExePath -Algorithm SHA256).Hash.ToLowerInvariant();
+           difference='HWOW_LEGACY_UTF16 compile flag only' } |
+            ConvertTo-Json | Set-Content (Join-Path $DiagnosticDirectory 'comparison.json') -Encoding utf8
+    }
 
     $ResourceDirectory = Join-Path $StageDirectory "resources"
     New-Item -ItemType Directory -Path $ResourceDirectory -Force | Out-Null

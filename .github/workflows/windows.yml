@@ -38,7 +38,7 @@ jobs:
           cache: 'true'
       - name: Build and test
         shell: pwsh
-        run: ./source/build-windows.ps1
+        run: ./source/build-windows.ps1 -BuildDiagnostics
       - name: Smoke test packaged app
         shell: pwsh
         run: |
@@ -47,13 +47,28 @@ jobs:
           try {
             # Test the delivered DLLs rather than a runtime found in Swift's PATH.
             $env:Path = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\Wbem"
-            foreach ($Language in @('en', 'ru')) {
-              $Process = Start-Process -FilePath $App -ArgumentList @('--smoke-test', '--language', $Language) -WorkingDirectory (Split-Path $App -Parent) -PassThru
-              if (-not $Process.WaitForExit(15000)) {
-                $Process.Kill()
-                throw "Packaged UI smoke test timed out ($Language)."
+            foreach ($Mode in @('--smoke-test', '--smoke-ui-states')) {
+              foreach ($Language in @('en', 'ru')) {
+                $OutputLog = Join-Path $env:RUNNER_TEMP "hwow-ui-$Mode-$Language.stdout.log"
+                $ErrorLog = Join-Path $env:RUNNER_TEMP "hwow-ui-$Mode-$Language.stderr.log"
+                $Process = Start-Process -FilePath $App -ArgumentList @($Mode, '--language', $Language) -WorkingDirectory (Split-Path $App -Parent) -RedirectStandardOutput $OutputLog -RedirectStandardError $ErrorLog -PassThru
+                if (-not $Process.WaitForExit(15000)) {
+                  $Process.Kill()
+                  throw "Packaged UI smoke test timed out ($Mode, $Language)."
+                }
+                $OutputText = Get-Content $OutputLog -Raw
+                $ErrorText = Get-Content $ErrorLog -Raw
+                if ($OutputText) { Write-Host $OutputText }
+                if ($ErrorText) { Write-Host $ErrorText }
+                if ($Process.ExitCode -ne 0) { throw "Packaged UI smoke test failed ($Mode, $Language): $($Process.ExitCode)" }
+                if ($Mode -eq '--smoke-ui-states') {
+                  foreach ($Label in @('connected discovery-refused status', 'connected Unicode status')) {
+                    if (-not $OutputText -or -not $OutputText.Contains("UI regression $Label [$Language]: passed")) {
+                      throw "Missing UI state regression confirmation ($Label, $Language)."
+                    }
+                  }
+                }
               }
-              if ($Process.ExitCode -ne 0) { throw "Packaged UI smoke test failed ($Language): $($Process.ExitCode)" }
             }
           } finally {
             $env:Path = $OriginalPath
@@ -63,5 +78,12 @@ jobs:
         with:
           name: H-WoW-Windows-x64-preview
           path: dist/H-WoW-Windows-x64/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload UTF-16 comparison diagnostic
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: H-WoW-UTF16-before-after-diagnostic
+          path: dist/H-WoW-UTF16-diagnostics/
           if-no-files-found: error
           retention-days: 14

@@ -8,11 +8,20 @@ private func T(_ russian: String, _ english: String) -> String {
     AppLanguage.current.usesEnglish ? english : russian
 }
 private func wide<Result>(_ value: String, _ body: (UnsafePointer<UInt16>) -> Result) -> Result {
+#if HWOW_LEGACY_UTF16
+    // Diagnostic-only before/after fixture. Never enabled in the shipped app.
     Array(value.utf16).withUnsafeBufferPointer { buffer in
         var terminated = Array(buffer)
         terminated.append(0)
         return terminated.withUnsafeBufferPointer { body($0.baseAddress!) }
     }
+#else
+    // Win32 consumes the buffer synchronously. Swift provides the terminator
+    // and keeps the transcoded storage alive for the complete call. Avoid the
+    // UTF16View -> Array exact-count specialization that trapped on a dynamic
+    // engine status string in the Windows preview.
+    value.withCString(encodedAs: UTF16.self, body)
+#endif
 }
 private func number(_ value: Float, digits: Int = 2) -> String {
     String(format: "%.*f", locale: AppLanguage.current.numberLocale, digits, Double(value))
@@ -117,7 +126,10 @@ private final class WindowsApplication {
     private var mapSelection: UInt32?
     private let presets: [Float] = [1.25, 1.5, 2, 3, 5, 10]
     private let smokeTest = CommandLine.arguments.contains("--smoke-test")
+        || CommandLine.arguments.contains("--smoke-ui-states")
+    private let smokeUIStates = CommandLine.arguments.contains("--smoke-ui-states")
     private var smokeTicks = 0
+    private(set) var smokeExitStatus: Int32 = 0
 
     init() {
         engine = worker.sync {
@@ -137,7 +149,7 @@ private final class WindowsApplication {
         guard !smokeTest || !catalog.isEmpty else { hw_ui_destroy(window); return false }
         localize()
         layout()
-        refreshProcesses()
+        if !smokeUIStates { refreshProcesses() }
         hw_ui_timer(window)
         hw_ui_show(window)
         return true
@@ -322,6 +334,35 @@ private final class WindowsApplication {
         completions.removeAll()
         completionLock.unlock()
         for completion in pending { completion() }
+    }
+
+    /// Render the post-connect refusal path without opening any game process.
+    /// Use dynamic C-string round trips, matching engine status ingestion, then
+    /// verify the text actually stored by the native Win32 status control.
+    private func exerciseSmokeUIState(unicode: Bool) {
+        let baseline = T(
+            "Файл клиента распознан, но Windows-профиль памяти ещё не подтверждён. Чтение персонажа и функции движения недоступны.",
+            "Client file recognized, but its Windows memory layout is not verified yet. Character reads and movement controls are unavailable.")
+        let source = baseline + (unicode ? " · Кириллица / Unicode 🐉𐐷👩🏽‍💻" : "")
+        let dynamic = source.withCString { String(cString: $0) }
+        var state = EngineSnapshot()
+        state.attached = true
+        state.pid = 54046 // Synthetic UI data only: no attach or process API call.
+        state.build = 68974
+        state.message = dynamic
+        notice = nil
+        accept(state)
+        configureFilters()
+        let disabled = [ID.speed, ID.fly, ID.readPosition, ID.teleport, ID.fill,
+                        ID.x, ID.y, ID.z, ID.climb, ID.language, ID.client]
+        let controlsSafe = disabled.allSatisfy { hw_ui_enabled(control($0)) == 0 }
+            && hw_ui_enabled(control(ID.connect)) != 0
+        let textMatches = text(ID.status) == dynamic
+        if !controlsSafe || !textMatches { smokeExitStatus = 2 }
+        let result = controlsSafe && textMatches ? "passed" : "FAILED"
+        let label = unicode ? "connected Unicode status" : "connected discovery-refused status"
+        ("UI regression " + label + " [" + AppLanguage.current.rawValue + "]: " + result)
+            .withCString { hw_ui_smoke_note($0) }
     }
 
     private func accept(_ value: EngineSnapshot) {
@@ -689,6 +730,12 @@ private final class WindowsApplication {
         case 0x0024: hw_ui_minimum_size(nativeWindow, lp, 1080, 875); return 0 // WM_GETMINMAXINFO
         case 0x0113:
             smokeTicks += 1
+            if smokeUIStates {
+                if smokeTicks == 2 { exerciseSmokeUIState(unicode: false) }
+                if smokeTicks == 4 { exerciseSmokeUIState(unicode: true) }
+                if smokeTicks >= 8 && !busy && !tickPending { requestClose() }
+                return 0
+            }
             if smokeTest && smokeTicks >= 8 && !busy && !tickPending { requestClose() }
             else { tick() }
             return 0 // WM_TIMER
@@ -813,6 +860,7 @@ private enum HWoWWindowsMain {
         let result = hw_ui_loop(application.window)
         application.releaseFonts()
         currentWindowsApplication = nil
+        if application.smokeExitStatus != 0 { hw_ui_exit(application.smokeExitStatus) }
         if result != 0 { hw_ui_exit(result) }
     }
 }

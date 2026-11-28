@@ -21,6 +21,7 @@ void hw_ui_minimum_size(uintptr_t window, intptr_t data, int32_t w, int32_t h);
 void hw_ui_text(uintptr_t handle, const uint16_t *text);
 int32_t hw_ui_get_text(uintptr_t handle, uint16_t *text, int32_t capacity);
 void hw_ui_enable(uintptr_t handle, int32_t enabled);
+int32_t hw_ui_enabled(uintptr_t handle);
 void hw_ui_check(uintptr_t handle, int32_t checked);
 int32_t hw_ui_checked(uintptr_t handle);
 void hw_ui_combo_reset(uintptr_t handle);
@@ -48,6 +49,7 @@ void hw_ui_quit(void);
 intptr_t hw_ui_default(uintptr_t window, uint32_t message, uintptr_t wp, intptr_t lp);
 int32_t hw_ui_loop(uintptr_t window);
 void hw_ui_exit(int32_t status);
+void hw_ui_smoke_note(const char *message);
 /* 0 = no saved choice, 1 = English, 2 = Russian. Per-user application setting. */
 int32_t hw_preferences_language(void);
 int32_t hw_preferences_system_russian(void);
