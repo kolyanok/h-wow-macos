@@ -99,8 +99,9 @@ private struct TeleportLocation: Decodable {
     func matches(_ query: String) -> Bool {
         let values = [name, nameEn ?? "", mapName, mapNameEn ?? "", category,
                       categoryEn ?? "", description, descriptionEn ?? ""] + (aliases ?? [])
-        return values.contains { $0.folding(options: [.caseInsensitive, .diacriticInsensitive],
-                                            locale: Locale(identifier: "en_US_POSIX")).contains(query) }
+        // Native Swift case conversion preserves RU/EN matching without the
+        // Foundation locale-folding path that traps under CrossOver.
+        return values.contains { $0.lowercased().contains(query) }
     }
 }
 
@@ -455,6 +456,10 @@ private final class WindowsApplication {
             configureFilters()
             intersection = visibleLocations.contains(where: { $0.id == location.id })
                 && visibleLocations.allSatisfy { $0.mapID == 1 && $0.category == location.category }
+            set(ID.search, location.name.uppercased())
+            filterLocations()
+            intersection = intersection && visibleLocations.contains(where: { $0.id == location.id })
+                && visibleLocations.allSatisfy { $0.mapID == 1 && $0.category == location.category }
             selectedLocationID = location.id
         }
         var oldPosition = HWPosition()
@@ -779,7 +784,7 @@ private final class WindowsApplication {
 
     private func filterLocations() {
         let query = text(ID.search).trimmingCharacters(in: .whitespacesAndNewlines)
-            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            .lowercased()
         visibleLocations = familyLocations().filter {
             (categorySelection == nil || $0.category == categorySelection)
                 && (snapshot.attached || mapSelection == nil || $0.mapID == mapSelection)
