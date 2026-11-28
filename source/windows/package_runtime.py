@@ -21,6 +21,20 @@ class PEError(ValueError):
     pass
 
 
+def is_x64_image(path: Path) -> bool:
+    """SDK roots may contain ARM64 runtimes as well as the requested x64 DLLs."""
+    try:
+        with path.open("rb") as stream:
+            header = stream.read(64)
+            if len(header) != 64 or header[:2] != b"MZ":
+                return False
+            stream.seek(struct.unpack_from("<I", header, 0x3C)[0])
+            signature = stream.read(6)
+            return signature[:4] == b"PE\0\0" and signature[4:] == b"\x64\x86"
+    except OSError:
+        return False
+
+
 def imported_dlls(path: Path) -> list[str]:
     data = path.read_bytes()
 
@@ -115,7 +129,7 @@ def package(executable: Path, output: Path, runtime_roots: list[Path],
         if not root.is_dir():
             continue
         for path in sorted(root.rglob("*")):
-            if path.is_file() and path.suffix.casefold() == ".dll":
+            if path.is_file() and path.suffix.casefold() == ".dll" and is_x64_image(path):
                 candidates.setdefault(path.name.casefold(), path.resolve())
 
     system_dlls = set()

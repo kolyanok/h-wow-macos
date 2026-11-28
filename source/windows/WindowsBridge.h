@@ -8,6 +8,16 @@
 #endif
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+/* Swift's Windows SDK imports the umbrella as Clang modules. Import each
+ * used leaf header explicitly so HANDLE types and APIs stay visible while
+ * Clang builds the bridging-header PCH. */
+#include <minwindef.h>
+#include <windef.h>
+#include <winnt.h>
+#include <winbase.h>
+#include <winuser.h>
+#include <wingdi.h>
+#include <libloaderapi.h>
 #include <commctrl.h>
 #include <stdint.h>
 #include "../engine.h"
