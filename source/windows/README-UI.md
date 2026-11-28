@@ -6,7 +6,7 @@ Compile source/Localization.swift and source/windows/App.swift together, using S
 
 Place resources/TeleportLocations.json next to the executable in a resources directory. Both languages and all 99 records are decoded; an attached client's family filters the visible catalog. The Windows port initially targets Midnight, while unattached browsing can show the whole catalog.
 
-The process picker always starts with an explicit placeholder. A disappeared process is never replaced automatically. Engine work and 100 ms polling use one serial worker queue; UI changes are posted to the Win32 message loop. The only direct cross-thread engine operation is the API's atomic cancellation function.
+The process picker always starts with an explicit placeholder. A disappeared process is never replaced automatically. Engine work and 100 ms polling use one serial worker queue; UI changes are posted to the Win32 message loop. Only the API's atomic cancel/reset-cancel operations run on the UI thread. Reset occurs before queuing each explicit operation, so a subsequent Cancel or Close cannot be erased by a delayed worker.
 
 Language changes are allowed while disconnected and idle, and retain filters, the multiplier and PID selection. The existing Foundation-backed HWoW.AppLanguage preference is reused.
 

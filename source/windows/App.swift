@@ -339,12 +339,14 @@ private final class WindowsApplication {
     private func perform(_ action: @escaping (OpaquePointer) -> HWPosition?,
                          completion: ((HWPosition?) -> Void)? = nil) {
         guard !busy, !tickPending, !closing, let engine else { return }
+        // Reset before exposing the queued operation to Cancel/Close. Resetting
+        // inside the worker would erase a cancellation issued while it waits.
+        hw_engine_reset_cancel(engine)
         busy = true
         notice = nil
         render()
         worker.async { [weak self] in
             guard let self else { return }
-            hw_engine_reset_cancel(engine)
             let result = action(engine)
             let state = EngineSnapshot(engine)
             self.postUI { [weak self] in
@@ -418,8 +420,11 @@ private final class WindowsApplication {
 
     private var positionIsCurrent: Bool {
         guard let position = lastPosition else { return false }
-        return snapshot.attached && snapshot.ready && snapshot.teleportReady
-            && snapshot.generation == position.generation && !snapshot.pendingRestore
+        return snapshot.attached && snapshot.ready && snapshot.generation == position.generation
+    }
+
+    private var teleportAllowed: Bool {
+        positionIsCurrent && snapshot.teleportReady && !snapshot.pendingRestore
     }
 
     private func render() {
@@ -458,7 +463,7 @@ private final class WindowsApplication {
             set(ID.position, "X " + number(p.x) + " · Y " + number(p.y) + " · Z " + number(p.z)
                 + " · " + T("карта ", "map ") + String(p.mapID))
         } else { set(ID.position, T("Сначала считай текущую позицию.", "Read the current position first.")) }
-        for id in [ID.x, ID.y, ID.z, ID.teleport] { enable(id, writing && positionIsCurrent) }
+        for id in [ID.x, ID.y, ID.z, ID.teleport] { enable(id, writing && teleportAllowed) }
         for index in saved.indices {
             let p = saved[index]
             set(ID.savedLabelBase + index, p.map {
@@ -466,11 +471,11 @@ private final class WindowsApplication {
                     + number($0.y, digits: 1) + ", " + number($0.z, digits: 1)
             } ?? (String(index + 1) + " · " + T("пусто", "empty")))
             enable(ID.saveBase + index, writing && positionIsCurrent)
-            enable(ID.goBase + index, writing && positionIsCurrent
+            enable(ID.goBase + index, writing && teleportAllowed
                 && p?.generation == snapshot.generation && p?.mapID == lastPosition?.mapID)
         }
         let selected = selectedLocation
-        enable(ID.fill, idle && positionIsCurrent && selected?.isAvailable == true
+        enable(ID.fill, idle && teleportAllowed && selected?.isAvailable == true
             && selected?.mapID == lastPosition?.mapID)
         let status = closing ? T("Возвращаю исходные настройки перед закрытием…", "Restoring movement settings before closing…")
             : busy ? T("Выполняется операция… ", "Working… ") + snapshot.message
@@ -589,7 +594,7 @@ private final class WindowsApplication {
             var position = HWPosition()
             return hw_engine_read_position(engine, &position) != 0 ? position : nil
         }, completion: { [weak self] position in
-            guard let self, let position, self.snapshot.teleportReady,
+            guard let self, let position, self.snapshot.attached, self.snapshot.ready,
                   position.generation == self.snapshot.generation else { return }
             self.lastPosition = position
             if let index { self.saved[index] = position }
@@ -598,7 +603,7 @@ private final class WindowsApplication {
     }
 
     private func teleport(to position: HWPosition) {
-        guard positionIsCurrent, position.generation == snapshot.generation,
+        guard teleportAllowed, position.generation == snapshot.generation,
               position.mapID == lastPosition?.mapID else { return }
         perform({ engine in
             var target = position
@@ -608,7 +613,7 @@ private final class WindowsApplication {
     }
 
     private func teleportCoordinates() {
-        guard var target = lastPosition, positionIsCurrent else { return }
+        guard var target = lastPosition, teleportAllowed else { return }
         let values = [ID.x, ID.y, ID.z].map {
             Float(text($0).trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: "."))
         }
@@ -760,7 +765,7 @@ private final class WindowsApplication {
             case ID.teleport: teleportCoordinates()
             case ID.fill:
                 if let location = selectedLocation, location.isAvailable,
-                   positionIsCurrent, location.mapID == lastPosition?.mapID {
+                   teleportAllowed, location.mapID == lastPosition?.mapID {
                     set(ID.x, localizedCoordinate(location.x))
                     set(ID.y, localizedCoordinate(location.y))
                     set(ID.z, localizedCoordinate(location.z))
