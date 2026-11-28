@@ -7,6 +7,21 @@ private var currentWindowsApplication: WindowsApplication?
 private func T(_ russian: String, _ english: String) -> String {
     AppLanguage.current.usesEnglish ? english : russian
 }
+private func nativeCatalogContains(_ value: String, _ normalizedQuery: String) -> Bool {
+    // String.contains resolves to Foundation when Foundation is imported.
+    // Search native UTF-8 bytes instead, keeping the confirmed crashing
+    // NSString/CFString comparison bridge out of the catalog path.
+    let needle = Array(normalizedQuery.utf8)
+    if needle.isEmpty { return true }
+    let bytes = Array(value.lowercased().utf8)
+    guard bytes.count >= needle.count else { return false }
+    for start in 0...(bytes.count - needle.count) {
+        var offset = 0
+        while offset < needle.count && bytes[start + offset] == needle[offset] { offset += 1 }
+        if offset == needle.count { return true }
+    }
+    return false
+}
 private func wide<Result>(_ value: String, _ body: (UnsafePointer<UInt16>) -> Result) -> Result {
 #if HWOW_LEGACY_UTF16
     // Diagnostic-only before/after fixture. Never enabled in the shipped app.
@@ -101,7 +116,7 @@ private struct TeleportLocation: Decodable {
                       categoryEn ?? "", description, descriptionEn ?? ""] + (aliases ?? [])
         // Native Swift case conversion preserves RU/EN matching without the
         // Foundation locale-folding path that traps under CrossOver.
-        return values.contains { $0.lowercased().contains(query) }
+        return values.contains { nativeCatalogContains($0, query) }
     }
 }
 
