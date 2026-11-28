@@ -8,9 +8,24 @@ The initial target is Firestorm Midnight **12.0.7.68974**, PE32+ AMD64, executab
 
 `8cbbbe902617cb75ecd51b8dbe05bfdd029a586dfa9cf66aeb5704b55588151e`
 
-The executable is recognized independently of the macOS client. Its Windows player and movement layout is still under investigation. **Recognition is not working game support: movement changes and position reads remain unavailable until their Windows profile is verified.** No macOS offsets are substituted.
+**The branch CI artifact is an experimental test build with speedhack and teleport enabled for manual testing. Neither feature has been tested against the live client. Flyhack and wall climb remain disabled.** This is a branch artifact, not a public release.
 
-The UI includes English/Russian, explicit process selection, movement controls, coordinates, session slots and the existing 99-record catalog. The backend determines which controls may operate. Wall climb remains unavailable.
+The player, movement, map and speed-value fields for this exact executable were independently checked at two live positions, including a walk of approximately 36.9 metres. The production engine passed live read-only checks. No macOS offsets are substituted.
+
+The resolver checks the current player GUID, a generation-checked object-manager handle and world scope, then cross-checks the movement object's owner and alias. Each read must retain a consistent player/map identity. Disconnects, logout, character changes and relogin invalidate the previous session; connect or discover again rather than reusing old pointers or coordinate tokens.
+
+Read-only inspection and movement permissions are separate capabilities. The default source build keeps all writes disabled. The explicit `-ExperimentalWrites` option compiles speed and teleport capabilities into the test build without changing the verified status of those operations. Teleport remains limited to the same map, no transport/parent, zero movement flags and a freshly read position.
+
+Prior Firestorm testing reported a disconnect and ban when speedhack was combined with a flying mount. The Windows test build has no live-write validation or server-safe claim. All actions remain user-operated; connecting alone does not enable speed or teleport.
+
+The UI includes English/Russian, explicit process selection, coordinates, session slots and the existing 99-record catalog. It enables each control according to its individual backend capability. A readable character must not enable speed controls when `hw_engine_is_speed_ready` is false.
+
+## Validation status of this update
+
+- Windows field layout: confirmed by independent live observations at two positions.
+- Production engine / live C API integration: passed under CrossOver against the live target, including attach, discovery, three position/speed samples, disabled write capabilities and clean detach.
+- Native Windows CI for the updated profile and opt-in test build: pending the new build.
+- Live speed/teleport writes: untested. Synthetic fixtures and UI checks do not establish live operation or protection from disconnects or bans.
 
 ## Build
 
@@ -20,13 +35,23 @@ Use Windows with the x64 Swift 6.4.3 toolchain, Visual Studio 2022 C++ build too
 ./source/build-windows.ps1
 ```
 
+To build the same opt-in test variant as branch CI:
+
+```powershell
+./source/build-windows.ps1 -ExperimentalWrites
+```
+
+`build-metadata.json` records `experimental_writes` as a Boolean. It is false for the default build and true only with the switch. The test variant runs both default read-only and experimental backend fixture configurations.
+
 The output is `dist/H-WoW-Windows-x64/HWoW.exe` with the required runtime DLLs, catalog and notices. The manifest runs as the invoking user. The application does not request administrator rights, install a driver or modify process protections.
 
-The build runs Windows engine fixtures, localization tests and bilingual catalog checks. GitHub Actions also launches the packaged UI in both languages without attaching to a game:
+The build runs Windows engine fixtures, localization tests and bilingual catalog checks. GitHub Actions launches the packaged UI in both languages without attaching to a game and checks connected/read-only control states and Unicode text rendering:
 
 ```powershell
 ./dist/H-WoW-Windows-x64/HWoW.exe --smoke-test --language en
 ./dist/H-WoW-Windows-x64/HWoW.exe --smoke-test --language ru
+./dist/H-WoW-Windows-x64/HWoW.exe --smoke-ui-states --language en
+./dist/H-WoW-Windows-x64/HWoW.exe --smoke-ui-states --language ru
 ```
 
-Build and smoke-test results do not establish live client compatibility. This is a development preview, not a replacement for the verified macOS release.
+The smoke-test modes never attach to or write to a game, including in an experimental-writes build. `-BuildDiagnostics` additionally creates a separate before/after UTF-16 regression artifact; the switch itself does not enable game writes. This remains a development preview.

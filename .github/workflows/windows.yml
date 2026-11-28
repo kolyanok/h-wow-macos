@@ -38,11 +38,13 @@ jobs:
           cache: 'true'
       - name: Build and test
         shell: pwsh
-        run: ./source/build-windows.ps1 -BuildDiagnostics
+        run: ./source/build-windows.ps1 -ExperimentalWrites -BuildDiagnostics
       - name: Smoke test packaged app
         shell: pwsh
         run: |
           $App = Join-Path $PWD 'dist\H-WoW-Windows-x64\HWoW.exe'
+          $Metadata = Get-Content (Join-Path (Split-Path $App -Parent) 'build-metadata.json') -Raw | ConvertFrom-Json
+          if ($Metadata.experimental_writes -ne $true) { throw 'Expected the opt-in experimental-writes test artifact.' }
           $OriginalPath = $env:Path
           try {
             # Test the delivered DLLs rather than a runtime found in Swift's PATH.
@@ -62,7 +64,7 @@ jobs:
                 if ($ErrorText) { Write-Host $ErrorText }
                 if ($Process.ExitCode -ne 0) { throw "Packaged UI smoke test failed ($Mode, $Language): $($Process.ExitCode)" }
                 if ($Mode -eq '--smoke-ui-states') {
-                  foreach ($Label in @('connected discovery-refused status', 'connected Unicode status')) {
+                  foreach ($Label in @('connected discovery-refused status', 'connected Unicode status', 'read-only profile Unicode status', 'experimental capability and position-token gates')) {
                     if (-not $OutputText -or -not $OutputText.Contains("UI regression $Label [$Language]: passed")) {
                       throw "Missing UI state regression confirmation ($Label, $Language)."
                     }

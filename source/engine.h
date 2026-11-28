@@ -62,6 +62,7 @@ void hw_engine_reset_cancel(HWEngine *engine);
 
 int hw_engine_is_attached(const HWEngine *engine);
 int hw_engine_is_ready(const HWEngine *engine);
+int hw_engine_is_speed_ready(const HWEngine *engine);
 int hw_engine_is_active(const HWEngine *engine);
 int hw_engine_has_pending_restore(const HWEngine *engine);
 int hw_engine_has_speed_pending_restore(const HWEngine *engine);

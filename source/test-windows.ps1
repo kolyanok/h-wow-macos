@@ -1,4 +1,7 @@
-param([string]$BuildDirectory = "")
+param(
+    [string]$BuildDirectory = "",
+    [switch]$ExperimentalWrites
+)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -18,14 +21,22 @@ if (-not (Test-Path $ClangCompiler)) { $ClangCompiler = (Get-Command clang.exe -
 try {
     $FixtureSource = Join-Path $PSScriptRoot 'windows\backend-tests.c'
     if (-not (Test-Path $FixtureSource)) { throw 'Windows backend fixtures are missing.' }
-    $FixtureExe = Join-Path $BuildDirectory 'backend-tests.exe'
-    $CompilerArguments = @('--target=x86_64-pc-windows-msvc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
-        '-DUNICODE', '-D_UNICODE', '-D_WIN32_WINNT=0x0A00', '-D_CRT_SECURE_NO_WARNINGS', $FixtureSource,
-        '-o', $FixtureExe, '-lbcrypt', '-lversion', '-lpsapi', '-ladvapi32')
-    & $ClangCompiler @CompilerArguments
-    if ($LASTEXITCODE -ne 0) { throw 'Windows backend fixtures did not compile.' }
-    & $FixtureExe
-    if ($LASTEXITCODE -ne 0) { throw 'Windows backend fixtures failed.' }
+    # Always protect the default read-only build. The opt-in package also tests
+    # its compiled write capabilities against synthetic memory, never a game.
+    $FixtureVariants = @('read-only')
+    if ($ExperimentalWrites) { $FixtureVariants += 'experimental-writes' }
+    foreach ($Variant in $FixtureVariants) {
+        $FixtureExe = Join-Path $BuildDirectory "backend-tests-$Variant.exe"
+        $CompilerArguments = @('--target=x86_64-pc-windows-msvc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
+            '-DUNICODE', '-D_UNICODE', '-D_WIN32_WINNT=0x0A00', '-D_CRT_SECURE_NO_WARNINGS', $FixtureSource,
+            '-o', $FixtureExe, '-lbcrypt', '-lversion', '-lpsapi', '-ladvapi32')
+        if ($Variant -eq 'experimental-writes') { $CompilerArguments += '-DHW_WINDOWS_EXPERIMENTAL_WRITES=1' }
+        & $ClangCompiler @CompilerArguments
+        if ($LASTEXITCODE -ne 0) { throw "Windows backend fixtures did not compile ($Variant)." }
+        & $FixtureExe
+        if ($LASTEXITCODE -ne 0) { throw "Windows backend fixtures failed ($Variant)." }
+        Write-Host "Windows backend fixtures passed ($Variant)."
+    }
 
     & python.exe (Join-Path $ProjectRoot 'tests\check_catalog.py')
     if ($LASTEXITCODE -ne 0) { throw 'Bilingual catalog validation failed.' }

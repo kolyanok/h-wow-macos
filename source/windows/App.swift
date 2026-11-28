@@ -49,7 +49,7 @@ private enum ID {
 
 private struct EngineSnapshot {
     var attached = false, ready = false, active = false, pendingRestore = false
-    var flyReady = false, flyActive = false, teleportReady = false
+    var speedReady = false, flyReady = false, flyActive = false, teleportReady = false
     var pid: Int32 = 0, build: Int32 = 0
     var generation: UInt64 = 0
     var multiplier: Float = 2, run: Float = 0, flight: Float = 0
@@ -59,6 +59,7 @@ private struct EngineSnapshot {
     init(_ engine: OpaquePointer) {
         attached = hw_engine_is_attached(engine) != 0
         ready = hw_engine_is_ready(engine) != 0
+        speedReady = hw_engine_is_speed_ready(engine) != 0
         active = hw_engine_is_active(engine) != 0
         pendingRestore = hw_engine_has_pending_restore(engine) != 0
         flyReady = hw_engine_is_fly_ready(engine) != 0
@@ -339,29 +340,88 @@ private final class WindowsApplication {
     /// Render the post-connect refusal path without opening any game process.
     /// Use dynamic C-string round trips, matching engine status ingestion, then
     /// verify the text actually stored by the native Win32 status control.
-    private func exerciseSmokeUIState(unicode: Bool) {
-        let baseline = T(
+    private func exerciseSmokeUIState(unicode: Bool, readOnlyReady: Bool = false) {
+        let baseline = readOnlyReady ? T(
+            "Профиль чтения подтверждён. Координаты персонажа доступны; изменение скорости, полёт и телепорт ещё не подтверждены и отключены.",
+            "The read-only profile is verified. Character coordinates are available; speed changes, flight and teleport are not yet verified and remain disabled.") : T(
             "Файл клиента распознан, но Windows-профиль памяти ещё не подтверждён. Чтение персонажа и функции движения недоступны.",
             "Client file recognized, but its Windows memory layout is not verified yet. Character reads and movement controls are unavailable.")
         let source = baseline + (unicode ? " · Кириллица / Unicode 🐉𐐷👩🏽‍💻" : "")
         let dynamic = source.withCString { String(cString: $0) }
         var state = EngineSnapshot()
         state.attached = true
+        state.ready = readOnlyReady
+        state.speedReady = false
+        state.flyReady = false
+        state.teleportReady = false
         state.pid = 54046 // Synthetic UI data only: no attach or process API call.
         state.build = 68974
         state.message = dynamic
         notice = nil
         accept(state)
         configureFilters()
-        let disabled = [ID.speed, ID.fly, ID.readPosition, ID.teleport, ID.fill,
+        let disabled = [ID.speed, ID.slider, ID.custom, ID.apply, ID.fly, ID.teleport, ID.fill,
                         ID.x, ID.y, ID.z, ID.climb, ID.language, ID.client]
+            + presets.indices.map { ID.presetBase + $0 }
         let controlsSafe = disabled.allSatisfy { hw_ui_enabled(control($0)) == 0 }
             && hw_ui_enabled(control(ID.connect)) != 0
+            && (hw_ui_enabled(control(ID.readPosition)) != 0) == readOnlyReady
         let textMatches = text(ID.status) == dynamic
         if !controlsSafe || !textMatches { smokeExitStatus = 2 }
         let result = controlsSafe && textMatches ? "passed" : "FAILED"
-        let label = unicode ? "connected Unicode status" : "connected discovery-refused status"
+        let label = readOnlyReady ? "read-only profile Unicode status"
+            : unicode ? "connected Unicode status" : "connected discovery-refused status"
         ("UI regression " + label + " [" + AppLanguage.current.rawValue + "]: " + result)
+            .withCString { hw_ui_smoke_note($0) }
+    }
+
+    /// Positive UI-only capability check. The real engine remains unattached;
+    /// this never clicks a control or calls a movement operation.
+    private func exerciseExperimentalUIState() {
+        var state = EngineSnapshot()
+        state.attached = true
+        state.ready = true
+        state.speedReady = true
+        state.teleportReady = true
+        state.pid = 54046
+        state.build = 68974
+        state.generation = 7
+        state.message = T("Проверка интерфейса экспериментальных функций без подключения к игре.",
+                          "Testing experimental UI capabilities without connecting to a game.")
+        notice = nil
+        accept(state)
+        configureFilters()
+        let speedControls = [ID.speed, ID.slider, ID.custom, ID.apply, ID.readPosition]
+            + presets.indices.map { ID.presetBase + $0 }
+        let speedsEnabled = speedControls.allSatisfy { hw_ui_enabled(control($0)) != 0 }
+        let teleportBeforeRead = hw_ui_enabled(control(ID.teleport)) == 0
+            && hw_ui_enabled(control(ID.fill)) == 0
+
+        let destination = visibleLocations.first(where: { $0.isAvailable })
+        var position = HWPosition()
+        position.x = 1; position.y = 2; position.z = 3
+        position.mapID = destination?.mapID ?? 1
+        position.generation = state.generation
+        lastPosition = position
+        saved[0] = position
+        selectedLocationID = destination?.id
+        render()
+        let teleportAfterRead = [ID.teleport, ID.x, ID.y, ID.z, ID.goBase]
+            .allSatisfy { hw_ui_enabled(control($0)) != 0 }
+            && hw_ui_enabled(control(ID.fill)) != 0
+        let unsupportedDisabled = hw_ui_enabled(control(ID.fly)) == 0
+            && hw_ui_enabled(control(ID.climb)) == 0
+
+        state.generation += 1
+        accept(state)
+        let oldTokenRejected = hw_ui_enabled(control(ID.teleport)) == 0
+            && hw_ui_enabled(control(ID.goBase)) == 0
+            && hw_ui_enabled(control(ID.fill)) == 0
+        let passed = speedsEnabled && teleportBeforeRead && teleportAfterRead
+            && unsupportedDisabled && oldTokenRejected
+        if !passed { smokeExitStatus = 2 }
+        ("UI regression experimental capability and position-token gates ["
+            + AppLanguage.current.rawValue + "]: " + (passed ? "passed" : "FAILED"))
             .withCString { hw_ui_smoke_note($0) }
     }
 
@@ -472,6 +532,7 @@ private final class WindowsApplication {
         guard window != 0, !controls.isEmpty else { return }
         let idle = !busy && !tickPending && !closing
         let writing = idle && snapshot.ready && snapshot.attached && !snapshot.pendingRestore
+        let speedWriting = writing && snapshot.speedReady
         let selectedProcess = selectedPID.flatMap { pid in processes.first(where: { $0.pid == pid }) }
         set(ID.connect, snapshot.attached ? T("Отключить", "Disconnect") : L("Подключить"))
         set(ID.refresh, snapshot.attached ? T("Найти", "Find player") : T("Обновить", "Refresh"))
@@ -485,12 +546,12 @@ private final class WindowsApplication {
             || !snapshot.active && !snapshot.flyActive && !snapshot.pendingRestore))
         enable(ID.connect, idle && (snapshot.attached || (selectedProcess.map { $0.supported != 0 } ?? false)))
         enable(ID.cancel, busy && !closing)
-        enable(ID.speed, writing)
+        enable(ID.speed, speedWriting)
         hw_ui_check(control(ID.speed), snapshot.active ? 1 : 0)
-        enable(ID.slider, writing)
-        enable(ID.custom, writing)
-        enable(ID.apply, writing)
-        for index in presets.indices { enable(ID.presetBase + index, writing) }
+        enable(ID.slider, speedWriting)
+        enable(ID.custom, speedWriting)
+        enable(ID.apply, speedWriting)
+        for index in presets.indices { enable(ID.presetBase + index, speedWriting) }
         enable(ID.climb, false)
         hw_ui_check(control(ID.climb), 0)
         enable(ID.fly, writing && snapshot.flyReady)
@@ -609,6 +670,7 @@ private final class WindowsApplication {
     }
 
     private func setMultiplier(_ value: Float, applyActive: Bool = true) {
+        guard snapshot.speedReady else { render(); return }
         guard value.isFinite, value >= 1, value <= 10 else {
             notice = T("Множитель должен быть числом от 1 до 10.", "The multiplier must be a number from 1 to 10.")
             render(); return
@@ -733,7 +795,9 @@ private final class WindowsApplication {
             if smokeUIStates {
                 if smokeTicks == 2 { exerciseSmokeUIState(unicode: false) }
                 if smokeTicks == 4 { exerciseSmokeUIState(unicode: true) }
-                if smokeTicks >= 8 && !busy && !tickPending { requestClose() }
+                if smokeTicks == 6 { exerciseSmokeUIState(unicode: true, readOnlyReady: true) }
+                if smokeTicks == 8 { exerciseExperimentalUIState() }
+                if smokeTicks >= 10 && !busy && !tickPending { requestClose() }
                 return 0
             }
             if smokeTest && smokeTicks >= 8 && !busy && !tickPending { requestClose() }
@@ -797,6 +861,7 @@ private final class WindowsApplication {
                 } else { refreshProcesses() }
             case ID.connect: connectOrDisconnect()
             case ID.speed:
+                guard snapshot.speedReady else { render(); return 0 }
                 let enable = hw_ui_checked(control(ID.speed)) != 0
                 let value = multiplier
                 perform({ engine in

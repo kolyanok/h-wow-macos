@@ -2,7 +2,11 @@
 
 This preview contains a Swift interface with native Windows controls and a C engine. You can browse the English/Russian interface and the existing 99-record teleport catalog.
 
-**Gameplay functions for the target Windows client are not enabled yet.** Recognizing the executable is the first step; its player and movement memory layout still needs to be verified.
+**TEST BUILD: the branch CI package enables experimental speedhack and teleport for manual testing. Neither feature has been tested against the live client. Flyhack and wall climb remain disabled.** This package is a branch artifact, not a public release.
+
+Character coordinates, map ID and observed run/flight speed values have passed a live read-only production-engine check under CrossOver. Those results validate reads only. Speed and teleport writes may fail or cause a disconnect or ban; no ban-free behavior is claimed. Native CI for this updated profile and test build is pending.
+
+Prior Firestorm testing reported a disconnect and ban when speedhack was combined with a flying mount. Windows live writes remain untested; this test build does not establish server-safe behavior.
 
 ## Target client and current status
 
@@ -16,23 +20,28 @@ Other executable hashes are rejected. No macOS memory offsets are substituted.
 
 | Component | Status |
 | --- | --- |
-| Native Windows interface, English/Russian | Build and no-attachment launch checks passed |
+| Native Windows interface, English/Russian | Included; updated build and UI-state checks pending |
 | Catalog browsing, search and filters | Included; all 99 bilingual records are validated |
 | Exact target executable recognition | Implemented |
-| Character and position reads | Disabled until the Windows memory profile is verified |
-| Speedhack, flyhack and teleport | Disabled until the corresponding Windows profile is verified |
+| Character coordinates and map | Read-only layout confirmed at two live positions; production live reads passed under CrossOver |
+| Observed run/flight speed values | Production live reads passed under CrossOver |
+| Speedhack and teleport | Enabled only by the experimental-writes build; live behavior untested |
+| Flyhack | Disabled |
 | Wall climb | Unavailable |
 | Swift interface under CrossOver | Uses Win32 language preferences to avoid Wine's CFPreferences startup failure; verify the packaged build in the intended bottle |
 
-Native Windows build and English/Russian smoke checks have passed. The C engine's synthetic fixtures have also passed under CrossOver. **No live game memory writes have been tested.** These checks do not establish gameplay compatibility. CrossOver checks should use the packaged executable and the smoke-test commands below.
+The read-only resolver validates the player GUID, object-manager generation and world scope, plus the movement owner's pointer and alias. A changed session or inconsistent snapshot must fail the read instead of using cached pointers. The live layout check included an approximately 36.9-metre walk between two independently checked positions.
+
+The production C API passed attach, discovery, three position/speed samples and clean detach against the live target under CrossOver. Speed, flight and teleport readiness remained false throughout that read-only check. Native CI for this update is still pending. **No live game memory writes have been validated.**
 
 ## Run a packaged preview
 
 1. Extract the entire package to one folder on Windows.
 2. Open **HWoW.exe**. Keep its bundled DLLs, `resources` folder and notices beside it; copying the EXE alone is insufficient.
 3. Choose **English** or **Русский** while disconnected and idle. The choice is saved.
+4. Start the exact supported client, enter the world, select its process and connect. Read the position once the current character has been verified.
 
-The interface can be inspected without launching a game. It never selects or connects to a process automatically. Movement and teleport controls remain unavailable for the currently unverified target profile.
+The interface can be inspected without launching a game. It never selects or connects to a process automatically, and connecting does not enable speed or teleport automatically. Disconnect/reconnect or discover again after logout, character changes or relogin, then read the position again. Teleport requires a fresh position, the same map, no transport/parent and zero movement flags.
 
 ## Build from source
 
@@ -41,6 +50,14 @@ Build on Windows with the **x64 Swift 6.4.3 toolchain**, Visual Studio 2022 C++ 
 ```powershell
 ./source/build-windows.ps1
 ```
+
+That command builds the default read-only variant. To build the opt-in test package used by branch CI:
+
+```powershell
+./source/build-windows.ps1 -ExperimentalWrites
+```
+
+Check `build-metadata.json`: `experimental_writes: true` means speed and teleport are compiled in for manual testing; `false` means the default read-only build. Flyhack and wall climb remain disabled in both variants.
 
 The build runs backend fixtures, localization tests and bilingual catalog checks, then creates:
 
@@ -54,13 +71,18 @@ To run the tests separately:
 
 ```powershell
 ./source/test-windows.ps1
+./source/test-windows.ps1 -ExperimentalWrites
 ```
 
-To launch the packaged interface briefly in each language without attaching to a game:
+The second command tests both read-only and experimental backend configurations against synthetic memory. It never attaches to a game.
+
+To launch the packaged interface and check connected/read-only UI states briefly in each language without attaching to a game:
 
 ```powershell
 ./dist/H-WoW-Windows-x64/HWoW.exe --smoke-test --language en
 ./dist/H-WoW-Windows-x64/HWoW.exe --smoke-test --language ru
+./dist/H-WoW-Windows-x64/HWoW.exe --smoke-ui-states --language en
+./dist/H-WoW-Windows-x64/HWoW.exe --smoke-ui-states --language ru
 ```
 
 ## Credits and licenses

@@ -1839,6 +1839,7 @@ void hw_engine_cancel(HWEngine *e) { if (e) atomic_store(&e->cancelled, true); }
 void hw_engine_reset_cancel(HWEngine *e) { if (e) atomic_store(&e->cancelled, false); }
 int hw_engine_is_attached(const HWEngine *e) { return e && e->attached; }
 int hw_engine_is_ready(const HWEngine *e) { return e && e->ready; }
+int hw_engine_is_speed_ready(const HWEngine *e) { return e && e->ready; }
 int hw_engine_is_active(const HWEngine *e) { return e && e->active; }
 int hw_engine_has_pending_restore(const HWEngine *e) {
     return e && ((e->owns_write && !e->active) || (e->climb_owns_write && !e->climb_active)

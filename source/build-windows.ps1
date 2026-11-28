@@ -2,7 +2,8 @@ param(
     [string]$OutputDirectory = "",
     [switch]$SkipTests,
     [switch]$PrepareEnvironmentOnly,
-    [switch]$BuildDiagnostics
+    [switch]$BuildDiagnostics,
+    [switch]$ExperimentalWrites
 )
 
 $ErrorActionPreference = "Stop"
@@ -53,7 +54,7 @@ function Invoke-Checked {
 
 try {
     if (-not $SkipTests) {
-        & (Join-Path $PSScriptRoot "test-windows.ps1") -BuildDirectory (Join-Path $BuildDirectory "tests")
+        & (Join-Path $PSScriptRoot "test-windows.ps1") -BuildDirectory (Join-Path $BuildDirectory "tests") -ExperimentalWrites:$ExperimentalWrites
         if (-not $?) { throw "Windows tests failed." }
     }
 
@@ -61,6 +62,7 @@ try {
     $CArguments = @('--target=x86_64-pc-windows-msvc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
         '-DUNICODE', '-D_UNICODE', '-D_WIN32_WINNT=0x0A00', '-D_CRT_SECURE_NO_WARNINGS', '-c',
         (Join-Path $PSScriptRoot "windows\engine_windows.c"), '-o', $BackendObject)
+    if ($ExperimentalWrites) { $CArguments += '-DHW_WINDOWS_EXPERIMENTAL_WRITES=1' }
     Invoke-Checked $ClangCompiler $CArguments
 
     # Keep Win32 SDK headers in a normal C translation unit. The Swift bridge
@@ -196,7 +198,7 @@ runtime-manifest.json lists the exact bundled DLL files and hashes.
         $RevisionOutput = & git.exe -C $ProjectRoot rev-parse HEAD
         if ($LASTEXITCODE -eq 0) { $Revision = $RevisionOutput.Trim() }
     }
-    @{ platform='Windows'; architecture='x86_64'; channel='experimental'; source_revision=$Revision; swift_version=$SwiftVersion } |
+    @{ platform='Windows'; architecture='x86_64'; channel='experimental'; experimental_writes=[bool]$ExperimentalWrites; source_revision=$Revision; swift_version=$SwiftVersion } |
         ConvertTo-Json | Set-Content (Join-Path $StageDirectory 'build-metadata.json') -Encoding utf8
 
     if (Test-Path $OutputDirectory) {

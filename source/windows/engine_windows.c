@@ -27,6 +27,9 @@ _Static_assert(sizeof(void *) == 8, "The Windows engine requires a 64-bit build"
 
 typedef struct {
     uintptr_t player, movement;
+    uintptr_t world_context, object_manager, handle_slot, descriptor;
+    uint64_t object_handle;
+    uint32_t handle_flags;
     uint64_t guid[2];
     uint32_t map, flags, path_flags;
     uint64_t transport[2];
@@ -34,11 +37,15 @@ typedef struct {
 } HWSnapshot;
 
 #ifdef HW_WINDOWS_ENGINE_TEST
-typedef struct {
+typedef struct HWTestMemory {
     HWSnapshot snapshot;
     bool alive;
     uint32_t identity, map_after_write;
     unsigned reads, writes, fail_read, fail_write;
+    bool raw_mode;
+    struct { uintptr_t address; size_t size; unsigned char *bytes; } regions[32];
+    size_t region_count;
+    void (*before_read)(struct HWTestMemory *, uintptr_t address, size_t size);
 } HWTestMemory;
 #endif
 
@@ -100,7 +107,10 @@ static bool same_float(float a, float b) {
 
 static bool same_player(const HWSnapshot *a, const HWSnapshot *b) {
     return a->player == b->player && a->movement == b->movement
-        && a->guid[0] == b->guid[0] && a->guid[1] == b->guid[1];
+        && a->guid[0] == b->guid[0] && a->guid[1] == b->guid[1]
+        && a->world_context == b->world_context && a->object_manager == b->object_manager
+        && a->handle_slot == b->handle_slot && a->descriptor == b->descriptor
+        && a->object_handle == b->object_handle && a->handle_flags == b->handle_flags;
 }
 
 static bool process_alive(const HWEngine *e) {
@@ -145,8 +155,16 @@ static bool region_access(const HWEngine *e, uintptr_t address, size_t size, boo
     if (!size || address < UINT64_C(0x10000) || address > UINTPTR_MAX - size
         || address + size > UINT64_C(0x0000800000000000)) return false;
 #ifdef HW_WINDOWS_ENGINE_TEST
-    if (e->test) return address >= e->test->snapshot.movement
-        && address + size <= e->test->snapshot.movement + 4096;
+    if (e->test) {
+        if (!e->test->raw_mode) return address >= e->test->snapshot.movement
+            && address + size <= e->test->snapshot.movement + 4096;
+        for (size_t i = 0; i < e->test->region_count; ++i) {
+            uintptr_t base = e->test->regions[i].address;
+            if (address >= base && address - base <= e->test->regions[i].size
+                && size <= e->test->regions[i].size - (address - base)) return true;
+        }
+        return false;
+    }
 #endif
     uintptr_t cursor = address, end = address + size;
     while (cursor < end) {
@@ -188,6 +206,17 @@ static bool read_exact(const HWEngine *e, uintptr_t address, size_t size, void *
     if (e->test) {
         unsigned read = ++e->test->reads;
         if (read == e->test->fail_read) return false;
+        if (e->test->before_read) e->test->before_read(e->test, address, size);
+        if (e->test->raw_mode) {
+            for (size_t i = 0; i < e->test->region_count; ++i) {
+                uintptr_t base = e->test->regions[i].address;
+                if (address >= base && address - base <= e->test->regions[i].size
+                    && size <= e->test->regions[i].size - (address - base)) {
+                    memcpy(out, e->test->regions[i].bytes + (address - base), size); return true;
+                }
+            }
+            return false;
+        }
         void *field = test_field(e, address, size);
         if (!field) return false;
         memcpy(out, field, size);
@@ -206,6 +235,16 @@ static bool write_exact(HWEngine *e, uintptr_t address, size_t size,
     if (e->test) {
         unsigned write = ++e->test->writes;
         if (write == e->test->fail_write) return false;
+        if (e->test->raw_mode) {
+            for (size_t i = 0; i < e->test->region_count; ++i) {
+                uintptr_t base = e->test->regions[i].address;
+                if (address >= base && address - base <= e->test->regions[i].size
+                    && size <= e->test->regions[i].size - (address - base)) {
+                    memcpy(e->test->regions[i].bytes + (address - base), bytes, size); return true;
+                }
+            }
+            return false;
+        }
         void *field = test_field(e, address, size);
         if (!field) return false;
         memcpy(field, bytes, size);
@@ -223,48 +262,178 @@ static bool read_relative(const HWEngine *e, uintptr_t base, uint32_t offset,
     return add_address(base, offset, &address) && read_exact(e, address, size, out);
 }
 
+static bool read_offset64(const HWEngine *e, uintptr_t base, uint64_t offset,
+                          size_t size, void *out) {
+    if (base < UINT64_C(0x10000) || base >= UINT64_C(0x0000800000000000)
+        || offset >= UINT64_C(0x0000800000000000) - base) return false;
+    return read_exact(e, base + (uintptr_t)offset, size, out);
+}
+
+static uint64_t rotate_right64(uint64_t value, unsigned count) {
+    return (value >> count) | (value << (64 - count));
+}
+
+/* Exact 68974 cache transform, independently checked against its inverse.
+ * The key is read from the current loader allocation, never stored in a profile. */
+static uint64_t midnight_decode_player(uint64_t encoded, uint64_t key) {
+    uint64_t value = rotate_right64(encoded, 33) ^ key ^ UINT64_C(0x76c8b68426970c62);
+    value = rotate_right64((rotate_right64(value, 47) + UINT64_C(0x3a17b53ceb6ad0f8))
+                          ^ UINT64_C(0x82581d5f537787c6), 41);
+    return (value + UINT64_C(0xb42ff17193f2dcdc)) ^ UINT64_C(0xac);
+}
+
+static bool midnight_cached_player(const HWEngine *e, uintptr_t *player) {
+    const HWWindowsClientProfile *p = e->profile;
+    uint64_t encoded, key, encoded_after, key_after;
+    uintptr_t block, block_after;
+    if (!read_relative(e, e->image_base, p->encoded_player_rva, 8, &encoded)
+        || !read_relative(e, e->image_base, p->key_pointer_rva, 8, &block)
+        || !read_relative(e, block, 6, 8, &key)
+        || !read_relative(e, e->image_base, p->encoded_player_rva, 8, &encoded_after)
+        || !read_relative(e, e->image_base, p->key_pointer_rva, 8, &block_after)
+        || block_after != block || encoded_after != encoded
+        || !read_relative(e, block_after, 6, 8, &key_after) || key_after != key) return false;
+    uint64_t decoded = midnight_decode_player(encoded, key);
+    if (decoded && (decoded < UINT64_C(0x10000) || decoded >= UINT64_C(0x0000800000000000))) return false;
+    *player = (uintptr_t)decoded;
+    return true;
+}
+
+/* The world-context GUID selects the Player table. Its handle is resolved only
+ * after checking the current pool-slot generation. This is a bounded external
+ * read of data; it never invokes target code or changes page protection. */
+static bool midnight_root(const HWEngine *e, HWSnapshot *s) {
+    const HWWindowsClientProfile *p = e->profile;
+    uint64_t capacity, entries, handle = 0;
+    if (!read_relative(e, e->image_base, p->world_context_rva, 8, &s->world_context)
+        || !read_relative(e, s->world_context, 0x10, 16, s->guid)
+        || (s->guid[1] >> 58) != 2 || !s->guid[0]
+        || !read_relative(e, s->world_context, p->map_rva_or_offset, 4, &s->map)
+        || s->map > 100000
+        || !read_relative(e, e->image_base, p->object_manager_rva, 8, &s->object_manager)
+        || !read_relative(e, s->object_manager, 0x60, 8, &capacity)
+        || !read_relative(e, s->object_manager, 0x68, 8, &entries)
+        || !capacity || capacity > UINT64_C(1048576) || (capacity & (capacity - 1))) return false;
+    unsigned char chunk[4096];
+    bool found = false;
+    for (uint64_t first = 0; first < capacity && !found; first += sizeof(chunk) / 32) {
+        uint64_t count = capacity - first;
+        if (count > sizeof(chunk) / 32) count = sizeof(chunk) / 32;
+        if (!process_identity(e) || !read_offset64(e, (uintptr_t)entries, first * 32, (size_t)count * 32, chunk)) return false;
+        for (uint64_t i = 0; i < count; ++i) if (!memcmp(chunk + i * 32, s->guid, 16)) {
+            memcpy(&handle, chunk + i * 32 + 0x10, 8); found = true; break;
+        }
+    }
+    if (!found || !handle || handle == UINT64_MAX) return false;
+    uintptr_t pool, slots, layout;
+    uint32_t index = (uint32_t)handle;
+    unsigned tag = (unsigned)(handle >> 56);
+    if (index > UINT32_C(0x1000000)
+        || !read_offset64(e, e->image_base, UINT64_C(0x411ec60) + tag * 8, 8, &pool)
+        || !read_relative(e, pool, 8, 8, &slots)
+        || slots < UINT64_C(0x10000) || slots >= UINT64_C(0x0000800000000000) - (uint64_t)index * 16) return false;
+    s->handle_slot = slots + (uintptr_t)index * 16;
+    s->object_handle = handle;
+    if (!read_exact(e, s->handle_slot, 4, &s->handle_flags)
+        || !(s->handle_flags & UINT32_C(0x80000000))
+        || (s->handle_flags & UINT32_C(0x3fffffff)) != ((handle >> 32) & UINT64_C(0xffffff))
+        || !read_relative(e, s->handle_slot, 8, 8, &s->descriptor)
+        || !read_relative(e, s->descriptor, 8, 8, &layout)) return false;
+    int32_t offset;
+    if (!read_relative(e, layout, 0x38, 4, &offset)) return false;
+    if (offset >= 0) {
+        if (offset > 0x10000 || !read_relative(e, s->descriptor, (uint32_t)offset, 8, &s->player)) return false;
+    } else {
+        uintptr_t rows, row_pointer;
+        uint32_t row, column = (uint32_t)offset & UINT32_C(0x7fffffff);
+        if (offset == -1 || column > 0x10000
+            || !read_relative(e, layout, 0x450, 8, &rows)
+            || !read_relative(e, s->descriptor, 0x10, 4, &row) || row > 1048576
+            || !read_offset64(e, rows, (uint64_t)row * 48 + 0x18, 8, &row_pointer)
+            || !read_offset64(e, row_pointer, (uint64_t)column * 16, 8, &s->player)) return false;
+    }
+    uintptr_t cached, context_after, manager_after, descriptor_after;
+    uint64_t guid_after[2], entries_after, capacity_after;
+    uint32_t flags_after, map_after;
+    if (!read_relative(e, s->player, p->guid_offset, 16, guid_after) || memcmp(guid_after, s->guid, 16)
+        || !midnight_cached_player(e, &cached) || (cached && cached != s->player)
+        || !read_relative(e, e->image_base, p->world_context_rva, 8, &context_after) || context_after != s->world_context
+        || !read_relative(e, e->image_base, p->object_manager_rva, 8, &manager_after) || manager_after != s->object_manager
+        || !read_relative(e, s->world_context, 0x10, 16, guid_after) || memcmp(guid_after, s->guid, 16)
+        || !read_relative(e, s->world_context, p->map_rva_or_offset, 4, &map_after) || map_after != s->map
+        || !read_relative(e, s->object_manager, 0x60, 8, &capacity_after) || capacity_after != capacity
+        || !read_relative(e, s->object_manager, 0x68, 8, &entries_after) || entries_after != entries
+        || !read_exact(e, s->handle_slot, 4, &flags_after) || flags_after != s->handle_flags
+        || !read_relative(e, s->handle_slot, 8, 8, &descriptor_after) || descriptor_after != s->descriptor
+        || !process_identity(e)) return false;
+    return true;
+}
+
 static bool snapshot(HWEngine *e, HWSnapshot *out) {
     if (!e || !e->profile || !e->profile->read_layout_verified || !process_identity(e)) return false;
     const HWWindowsClientProfile *p = e->profile;
     HWSnapshot s = {0};
 #ifdef HW_WINDOWS_ENGINE_TEST
-    if (e->test) {
+    if (e->test && !e->test->raw_mode) {
         s = e->test->snapshot;
     } else
 #endif
     {
-        if (!p->player_root_rva || p->player_path_depth > 6
-            || !read_relative(e, e->image_base, p->player_root_rva, sizeof(s.player), &s.player)) return false;
-        for (uint32_t i = 0; i < p->player_path_depth; ++i)
-            if (!read_relative(e, s.player, p->player_path[i], sizeof(s.player), &s.player)) return false;
-        if (!read_relative(e, s.player, p->guid_offset, sizeof(s.guid), s.guid)) return false;
+        if (p->root_kind == HW_WINDOWS_ROOT_MIDNIGHT_68974) {
+            if (!midnight_root(e, &s)) return false;
+        } else {
+            if (p->root_kind != HW_WINDOWS_ROOT_PLAIN || !p->player_root_rva || p->player_path_depth > 6
+                || !read_relative(e, e->image_base, p->player_root_rva, sizeof(s.player), &s.player)) return false;
+            for (uint32_t i = 0; i < p->player_path_depth; ++i)
+                if (!read_relative(e, s.player, p->player_path[i], sizeof(s.player), &s.player)) return false;
+            if (!read_relative(e, s.player, p->guid_offset, sizeof(s.guid), s.guid)) return false;
+        }
         if (p->movement_is_inline) {
             if (!add_address(s.player, p->movement_offset, &s.movement)) return false;
         } else if (!read_relative(e, s.player, p->movement_offset, sizeof(s.movement), &s.movement)) return false;
+        if (p->root_kind == HW_WINDOWS_ROOT_MIDNIGHT_68974) {
+            uintptr_t owner, alias, expected_owner;
+            if (!add_address(s.player, p->movement_owner_bias, &expected_owner)
+                || !read_exact(e, s.movement, 8, &owner) || owner != expected_owner
+                || !read_relative(e, s.player, p->movement_alias_offset, 8, &alias) || alias != s.movement) return false;
+        }
         if (p->movement_vtable_rva) {
             uintptr_t actual, expected;
             if (!add_address(e->image_base, p->movement_vtable_rva, &expected)
                 || !read_exact(e, s.movement, sizeof(actual), &actual) || actual != expected) return false;
         }
-        if (!read_relative(e, p->map_is_global ? e->image_base : s.player,
-                           p->map_rva_or_offset, sizeof(s.map), &s.map)
+        if ((p->root_kind == HW_WINDOWS_ROOT_PLAIN
+             && !read_relative(e, p->map_is_global ? e->image_base : s.player,
+                               p->map_rva_or_offset, sizeof(s.map), &s.map))
             || !read_relative(e, s.movement, p->position_offset, sizeof(s.xyz), s.xyz)) return false;
-        if (p->speed_verified
+        if ((p->speed_verified || p->read_speed_values)
             && (!read_relative(e, s.movement, p->run_speed_offset, sizeof(s.run), &s.run)
                 || !read_relative(e, s.movement, p->flight_speed_offset, sizeof(s.flight), &s.flight))) return false;
-        if (p->flight_verified || p->teleport_verified) {
+        if (p->flight_verified || p->teleport_verified || p->root_kind == HW_WINDOWS_ROOT_MIDNIGHT_68974) {
             if (!read_relative(e, s.movement, p->flags_offset, sizeof(s.flags), &s.flags)) return false;
         }
         if ((p->transport_size != 8 && p->transport_size != 16)
             || !read_relative(e, s.movement, p->transport_offset,
                               p->transport_size, s.transport)) return false;
-        if (p->teleport_verified) {
+        if (p->teleport_verified && p->path_active_mask) {
             if (!read_relative(e, s.movement, p->path_flags_offset,
                                   sizeof(s.path_flags), &s.path_flags)) return false;
         }
+        if (p->root_kind == HW_WINDOWS_ROOT_MIDNIGHT_68974) {
+            HWSnapshot confirmation = {0};
+            uintptr_t movement_after, owner_after, alias_after, expected_owner;
+            if (!midnight_root(e, &confirmation)) return false;
+            confirmation.movement = s.movement;
+            if (!same_player(&s, &confirmation) || confirmation.map != s.map
+                || !read_relative(e, s.player, p->movement_offset, 8, &movement_after) || movement_after != s.movement
+                || !add_address(s.player, p->movement_owner_bias, &expected_owner)
+                || !read_exact(e, s.movement, 8, &owner_after) || owner_after != expected_owner
+                || !read_relative(e, s.player, p->movement_alias_offset, 8, &alias_after) || alias_after != s.movement) return false;
+        }
     }
     if (!s.player || !s.movement || (!s.guid[0] && !s.guid[1]) || s.map > 100000
-        || !valid_xyz(s.xyz) || (p->speed_verified && (!valid_speed(s.run) || !valid_speed(s.flight)))) return false;
+        || !valid_xyz(s.xyz) || ((p->speed_verified || p->read_speed_values)
+                               && (!valid_speed(s.run) || !valid_speed(s.flight)))) return false;
     *out = s;
     return true;
 }
@@ -460,7 +629,9 @@ int hw_engine_attach(HWEngine *e, int32_t pid) {
                 "The Windows client file does not match the verified Firestorm Midnight 68974 distribution.");
         return 0;
     }
-    DWORD rights = PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ | SYNCHRONIZE;
+    /* VirtualQueryEx requires QUERY_INFORMATION on native Windows; the limited
+     * right is sufficient only for the earlier path-only identification. */
+    DWORD rights = PROCESS_QUERY_INFORMATION | PROCESS_VM_READ | SYNCHRONIZE;
     if (p->read_layout_verified && (p->speed_verified || p->teleport_verified || p->flight_verified))
         rights |= PROCESS_VM_WRITE | PROCESS_VM_OPERATION;
     HANDLE process = OpenProcess(rights, FALSE, (DWORD)pid);
@@ -522,8 +693,14 @@ int hw_engine_discover(HWEngine *e, HWProgressCallback callback, void *context) 
     e->original_flight = second.flight;
     invalidate_position(e);
     if (callback) callback(context, 4096);
-    message(e, "Персонаж найден. Доступны подтверждённые функции Windows-профиля.",
-            "Character found. Verified Windows-profile functions are available.");
+    if (!e->profile->speed_verified && !e->profile->teleport_verified && !e->profile->flight_verified)
+        message(e, "Персонаж найден. Доступно чтение координат и скорости; изменение движения пока отключено.",
+                "Character found. Position and speed reads are available; movement changes remain disabled.");
+    else if (e->profile->root_kind == HW_WINDOWS_ROOT_MIDNIGHT_68974)
+        message(e, "ЭКСПЕРИМЕНТ: скорость и телепорт доступны для ручной проверки; работа записей в игре не подтверждена.",
+                "EXPERIMENTAL: speed and teleport are available for manual testing; live writes are untested.");
+    else message(e, "Персонаж найден. Доступны подтверждённые функции Windows-профиля.",
+                 "Character found. Verified Windows-profile functions are available.");
     return 1;
 }
 
@@ -695,7 +872,7 @@ int hw_engine_read_position(HWEngine *e, HWPosition *out) {
 
 int hw_engine_teleport(HWEngine *e, const HWPosition *target) {
     if (!e || !target || !e->profile || !e->profile->teleport_verified
-        || !e->profile->moving_mask || !e->profile->path_active_mask) {
+        || !e->profile->moving_mask) {
         message(e, "Телепорт недоступен: Windows-профиль координат и состояния движения не подтверждён.",
                 "Teleport is unavailable: the Windows position and movement-state profile is not verified.");
         return 0;
@@ -796,6 +973,7 @@ void hw_engine_cancel(HWEngine *e) { if (e) atomic_store_explicit(&e->cancelled,
 void hw_engine_reset_cancel(HWEngine *e) { if (e) atomic_store_explicit(&e->cancelled, false, memory_order_relaxed); }
 int hw_engine_is_attached(const HWEngine *e) { return e && e->attached; }
 int hw_engine_is_ready(const HWEngine *e) { return e && e->ready; }
+int hw_engine_is_speed_ready(const HWEngine *e) { return e && e->ready && e->profile && e->profile->speed_verified; }
 int hw_engine_is_active(const HWEngine *e) { return e && e->speed_active; }
 int hw_engine_has_pending_restore(const HWEngine *e) { return e && (e->speed_restore || e->fly_restore); }
 int hw_engine_has_speed_pending_restore(const HWEngine *e) { return e && e->speed_restore; }
