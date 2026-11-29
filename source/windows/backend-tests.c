@@ -53,6 +53,29 @@ static void profile_and_bounds(void) {
     assert(!hw_windows_midnight_68974.path_active_mask);
     assert(!strcmp(hw_windows_midnight_68974.sha256,
                    "8cbbbe902617cb75ecd51b8dbe05bfdd029a586dfa9cf66aeb5704b55588151e"));
+    /* Forever 1.60.1.70888 Win64: structure offsets shared with the ARM64 profile, live .data roots. */
+    assert(hw_windows_forever_70888.build == 70888);
+    assert(hw_windows_forever_70888.root_kind == HW_WINDOWS_ROOT_FOREVER_70888);
+    assert(!strcmp(hw_windows_forever_70888.sha256,
+                   "054a166a86c2ab79f49366d319458a77c0653f0410c6add534385796f1dc32a9"));
+    assert(hw_windows_forever_70888.read_layout_verified && hw_windows_forever_70888.read_speed_values);
+    assert(!hw_windows_forever_70888.flight_verified);
+    assert(hw_windows_forever_70888.speed_verified == hw_windows_midnight_68974.speed_verified);
+    assert(hw_windows_forever_70888.teleport_verified == hw_windows_midnight_68974.teleport_verified);
+    assert(hw_windows_forever_70888.world_context_rva == 0x6c34978 && hw_windows_forever_70888.map_rva_or_offset == 0x20);
+    assert(hw_windows_forever_70888.player_root_rva == 0x4cce5f8 && hw_windows_forever_70888.player_root_end_rva == 0x4cce600);
+    assert(hw_windows_forever_70888.element_size == 16 && hw_windows_forever_70888.element_object_offset == 8);
+    assert(hw_windows_forever_70888.guid_offset == 0x10 && hw_windows_forever_70888.movement_offset == 0xa8
+           && !hw_windows_forever_70888.movement_is_inline && hw_windows_forever_70888.movement_alias_offset == 0xe0);
+    assert(hw_windows_forever_70888.movement_vtable_rva == 0x40961e0);
+    assert(hw_windows_forever_70888.position_offset == 0x20 && hw_windows_forever_70888.run_speed_offset == 0x23c
+           && hw_windows_forever_70888.flight_speed_offset == 0x250 && hw_windows_forever_70888.flags_offset == 0x190);
+    assert(hw_windows_forever_70888.transport_offset == 0x10 && hw_windows_forever_70888.transport_size == 16);
+    assert(hw_windows_forever_70888.moving_mask == UINT32_C(0xc018ff) && !hw_windows_forever_70888.airborne_mask
+           && !hw_windows_forever_70888.can_fly_mask && !hw_windows_forever_70888.path_active_mask);
+    assert(hw_windows_forever_70888.image_size == UINT32_C(0x730d000)
+           && hw_windows_forever_70888.preferred_image_base == UINT64_C(0x140000000));
+    assert(hw_windows_midnight_68974.image_size != hw_windows_forever_70888.image_size);
     HWTestMemory memory;
     HWEngine *e = fixture(&memory);
     HWWindowsClientProfile unverified = hw_windows_midnight_68974;
@@ -287,6 +310,7 @@ typedef struct {
     unsigned char descriptor[128], layout[0x500], player[256], movement[0x300], key[32];
     unsigned char context_replacement[64], manager_replacement[128];
     unsigned char rows[96], row_columns[64];
+    unsigned char forever_globals[16], records[32], decoy[0x20];
     uintptr_t mutate_address;
     unsigned mutate_visit, visits;
     unsigned char *mutate_bytes;
@@ -418,6 +442,108 @@ static void raw_must_reject(HWRawFixture *f) {
     assert(!snapshot(f->engine, &s));
     assert(f->memory.writes == 0);
     hw_engine_destroy(f->engine);
+}
+
+#define RAW_RECORDS UINT64_C(0x5000e000)
+#define RAW_DECOY UINT64_C(0x5000f000)
+
+/* Forever 70888: .data world slot, .data vector {begin,end} of 16-byte {tag, Object*} records, a decoy
+ * record first and the player second; the world's active GUID selects the player's record. */
+static void forever_fixture(HWRawFixture *f) {
+    memset(f, 0, sizeof(*f));
+    f->profile = hw_windows_forever_70888;
+    f->profile.read_layout_verified = true;
+    f->profile.speed_verified = f->profile.teleport_verified = f->profile.flight_verified = false;
+    f->memory.raw_mode = f->memory.alive = true;
+    f->memory.identity = 78;
+    raw_u64(f->globals, 0, RAW_CONTEXT);                      /* .data world slot -> World object */
+    raw_u64(f->forever_globals, 0, RAW_RECORDS);              /* vector begin */
+    raw_u64(f->forever_globals, 8, RAW_RECORDS + 32);         /* vector end: two records */
+    raw_u64(f->context, 0x10, RAW_GUID_LOW);
+    raw_u64(f->context, 0x18, RAW_GUID_HIGH);
+    raw_u32(f->context, 0x20, 1);
+    raw_u64(f->records, 0, UINT64_C(0x11));
+    raw_u64(f->records, 8, RAW_DECOY);                        /* decoy object, different GUID */
+    raw_u64(f->records, 16, UINT64_C(0x22));
+    raw_u64(f->records, 24, RAW_PLAYER);                      /* the player */
+    raw_u64(f->decoy, 0x10, RAW_GUID_LOW ^ UINT64_C(0x55));
+    raw_u64(f->decoy, 0x18, RAW_GUID_HIGH);
+    raw_u64(f->player, 0x10, RAW_GUID_LOW);
+    raw_u64(f->player, 0x18, RAW_GUID_HIGH);
+    raw_u64(f->player, 0xa8, RAW_MOVEMENT);
+    raw_u64(f->player, 0xe0, RAW_MOVEMENT);
+    raw_u64(f->movement, 0, RAW_BASE + f->profile.movement_vtable_rva);
+    raw_float(f->movement, 0x20, 16204.125f);
+    raw_float(f->movement, 0x24, 16252.5f);
+    raw_float(f->movement, 0x28, 19.875f);
+    raw_float(f->movement, 0x23c, 7.0f);
+    raw_float(f->movement, 0x250, 7.0f);
+    raw_u32(f->movement, 0x190, UINT32_C(0x80000000));
+    raw_region(f, RAW_BASE + f->profile.world_context_rva, f->globals, 8);
+    raw_region(f, RAW_BASE + f->profile.player_root_rva, f->forever_globals, sizeof(f->forever_globals));
+    raw_region(f, RAW_CONTEXT, f->context, sizeof(f->context));
+    raw_region(f, RAW_RECORDS, f->records, sizeof(f->records));
+    raw_region(f, RAW_DECOY, f->decoy, sizeof(f->decoy));
+    raw_region(f, RAW_PLAYER, f->player, sizeof(f->player));
+    raw_region(f, RAW_MOVEMENT, f->movement, sizeof(f->movement));
+    f->engine = hw_engine_create();
+    assert(f->engine);
+    hw_engine_set_language(f->engine, 1);
+    f->engine->test = &f->memory;
+    f->engine->test_identity = f->memory.identity;
+    f->engine->profile = &f->profile;
+    f->engine->image_base = RAW_BASE;
+    f->engine->process = (HANDLE)(uintptr_t)1;
+    f->engine->pid = 322;
+    f->engine->attached = true;
+}
+
+static void forever_resolver_core(void) {
+    HWRawFixture f;
+    forever_fixture(&f);
+    assert(hw_engine_discover(f.engine, NULL, NULL));
+    assert(hw_engine_is_ready(f.engine));
+    HWPosition p;
+    assert(hw_engine_read_position(f.engine, &p));
+    assert(p.x == 16204.125f && p.y == 16252.5f && p.z == 19.875f && p.mapID == 1);
+    assert(f.engine->bound.player == RAW_PLAYER && f.engine->bound.guid[0] == RAW_GUID_LOW
+           && f.engine->bound.guid[1] == RAW_GUID_HIGH && f.engine->bound.movement == RAW_MOVEMENT);
+    assert(fabsf(hw_engine_current_speed(f.engine) - 7.0f) < 0.0001f);
+    assert(!hw_engine_is_speed_ready(f.engine) && !hw_engine_is_fly_ready(f.engine) && !hw_engine_is_teleport_ready(f.engine));
+    assert(!hw_engine_set_speed(f.engine, 2) && !hw_engine_set_fly(f.engine, 1) && !hw_engine_teleport(f.engine, &p));
+    assert(f.memory.writes == 0);
+    assert(hw_engine_detach(f.engine));
+    hw_engine_destroy(f.engine);
+
+    forever_fixture(&f);
+    raw_u64(f.records, 24, RAW_DECOY);
+    raw_must_reject(&f); /* No record carries the active GUID: the decoy is never accepted. */
+    forever_fixture(&f);
+    raw_u32(f.context, 0x20, 100001);
+    raw_must_reject(&f); /* Map outside the client's range. */
+    forever_fixture(&f);
+    raw_u64(f.context, 0x18, RAW_GUID_HIGH ^ (UINT64_C(5) << 58));
+    raw_must_reject(&f); /* Not a player-type GUID. */
+    forever_fixture(&f);
+    raw_u64(f.forever_globals, 8, RAW_RECORDS);
+    raw_must_reject(&f); /* Empty vector. */
+    forever_fixture(&f);
+    raw_u64(f.forever_globals, 8, RAW_RECORDS + 12);
+    raw_must_reject(&f); /* End not aligned to the record size. */
+    forever_fixture(&f);
+    raw_u64(f.player, 0xe0, RAW_MOVEMENT + 8);
+    raw_must_reject(&f); /* Movement alias mismatch. */
+    forever_fixture(&f);
+    raw_u64(f.movement, 0, RAW_BASE + f.profile.movement_vtable_rva + 8);
+    raw_must_reject(&f); /* Movement vtable mismatch. */
+    forever_fixture(&f);
+    f.mutate_address = RAW_BASE + f.profile.world_context_rva;
+    f.mutate_visit = 7; /* The confirmation pass re-reads the world slot and must see the same value. */
+    f.mutate_bytes = f.globals;
+    f.mutate_offset = 0;
+    f.mutate_value = RAW_CONTEXT + 0x100;
+    f.memory.before_read = raw_before_read;
+    raw_must_reject(&f);
 }
 
 static void raw_row_layout(HWRawFixture *f) {
@@ -731,6 +857,7 @@ int main(void) {
     flight_and_identity();
     midnight_resolver_core();
     midnight_resolver_edges();
+    forever_resolver_core();
     shipping_capability_variant();
     current_map_observation();
     teleport_refresh_scope();

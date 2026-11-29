@@ -370,6 +370,43 @@ static bool midnight_root(const HWEngine *e, HWSnapshot *s) {
     return true;
 }
 
+/* Forever 70888 root. The world context carries the active player's GUID and the map; the .data
+ * vector holds {tag, Object*} records for the client's active objects. The record whose object
+ * carries that GUID is the player. Everything is re-read and compared; nothing is cached across
+ * reads. External read of data only: no target code is invoked and no protection is changed. */
+static bool forever_root(const HWEngine *e, HWSnapshot *s) {
+    const HWWindowsClientProfile *p = e->profile;
+    uintptr_t world = 0, begin = 0, end = 0, world_after = 0, begin_after = 0, end_after = 0;
+    if (!read_relative(e, e->image_base, p->world_context_rva, 8, &world)
+        || !read_relative(e, e->image_base, p->player_root_rva, 8, &begin)
+        || !read_relative(e, e->image_base, p->player_root_end_rva, 8, &end)
+        || !read_relative(e, e->image_base, p->world_context_rva, 8, &world_after)
+        || !read_relative(e, e->image_base, p->player_root_rva, 8, &begin_after)
+        || !read_relative(e, e->image_base, p->player_root_end_rva, 8, &end_after)
+        || world != world_after || begin != begin_after || end != end_after) return false;
+    if (world < UINT64_C(0x10000) || world >= UINT64_C(0x0000800000000000)
+        || !read_relative(e, world, p->guid_offset, sizeof(s->guid), s->guid)
+        || (!s->guid[0] && !s->guid[1]) || (s->guid[1] >> 58) != 2
+        || !read_relative(e, world, p->map_rva_or_offset, sizeof(s->map), &s->map)
+        || s->map > 100000) return false;
+    if (begin < UINT64_C(0x10000) || begin >= UINT64_C(0x0000800000000000) || end < begin
+        || p->element_size < 8 || p->element_size > 0x1000 || p->element_object_offset >= p->element_size
+        || end - begin > 64u * p->element_size || (end - begin) % p->element_size) return false;
+    bool found = false;
+    for (uintptr_t record = begin; record < end && !found; record += p->element_size) {
+        uintptr_t object = 0;
+        uint64_t guid[2] = {0};
+        if (!read_relative(e, record, p->element_object_offset, sizeof(object), &object)
+            || object < UINT64_C(0x10000) || object >= UINT64_C(0x0000800000000000)
+            || !read_relative(e, object, p->guid_offset, sizeof(guid), guid)
+            || memcmp(guid, s->guid, sizeof(guid))) continue;
+        s->player = object;
+        found = true;
+    }
+    s->world_context = world;
+    return found;
+}
+
 static bool snapshot(HWEngine *e, HWSnapshot *out) {
     if (!e || !e->profile || !e->profile->read_layout_verified || !process_identity(e)) return false;
     const HWWindowsClientProfile *p = e->profile;
@@ -382,6 +419,8 @@ static bool snapshot(HWEngine *e, HWSnapshot *out) {
     {
         if (p->root_kind == HW_WINDOWS_ROOT_MIDNIGHT_68974) {
             if (!midnight_root(e, &s)) return false;
+        } else if (p->root_kind == HW_WINDOWS_ROOT_FOREVER_70888) {
+            if (!forever_root(e, &s)) return false;
         } else {
             if (p->root_kind != HW_WINDOWS_ROOT_PLAIN || !p->player_root_rva || p->player_path_depth > 6
                 || !read_relative(e, e->image_base, p->player_root_rva, sizeof(s.player), &s.player)) return false;
@@ -392,11 +431,14 @@ static bool snapshot(HWEngine *e, HWSnapshot *out) {
         if (p->movement_is_inline) {
             if (!add_address(s.player, p->movement_offset, &s.movement)) return false;
         } else if (!read_relative(e, s.player, p->movement_offset, sizeof(s.movement), &s.movement)) return false;
-        if (p->root_kind == HW_WINDOWS_ROOT_MIDNIGHT_68974) {
-            uintptr_t owner, alias, expected_owner;
-            if (!add_address(s.player, p->movement_owner_bias, &expected_owner)
-                || !read_exact(e, s.movement, 8, &owner) || owner != expected_owner
-                || !read_relative(e, s.player, p->movement_alias_offset, 8, &alias) || alias != s.movement) return false;
+        if (p->root_kind == HW_WINDOWS_ROOT_MIDNIGHT_68974 || p->root_kind == HW_WINDOWS_ROOT_FOREVER_70888) {
+            uintptr_t alias = 0;
+            if (p->root_kind == HW_WINDOWS_ROOT_MIDNIGHT_68974) {
+                uintptr_t owner = 0, expected_owner = 0;
+                if (!add_address(s.player, p->movement_owner_bias, &expected_owner)
+                    || !read_exact(e, s.movement, 8, &owner) || owner != expected_owner) return false;
+            }
+            if (!read_relative(e, s.player, p->movement_alias_offset, 8, &alias) || alias != s.movement) return false;
         }
         if (p->movement_vtable_rva) {
             uintptr_t actual, expected;
@@ -410,7 +452,8 @@ static bool snapshot(HWEngine *e, HWSnapshot *out) {
         if ((p->speed_verified || p->read_speed_values)
             && (!read_relative(e, s.movement, p->run_speed_offset, sizeof(s.run), &s.run)
                 || !read_relative(e, s.movement, p->flight_speed_offset, sizeof(s.flight), &s.flight))) return false;
-        if (p->flight_verified || p->teleport_verified || p->root_kind == HW_WINDOWS_ROOT_MIDNIGHT_68974) {
+        if (p->flight_verified || p->teleport_verified || p->root_kind == HW_WINDOWS_ROOT_MIDNIGHT_68974
+            || p->root_kind == HW_WINDOWS_ROOT_FOREVER_70888) {
             if (!read_relative(e, s.movement, p->flags_offset, sizeof(s.flags), &s.flags)) return false;
         }
         if ((p->transport_size != 8 && p->transport_size != 16)
@@ -429,6 +472,14 @@ static bool snapshot(HWEngine *e, HWSnapshot *out) {
                 || !read_relative(e, s.player, p->movement_offset, 8, &movement_after) || movement_after != s.movement
                 || !add_address(s.player, p->movement_owner_bias, &expected_owner)
                 || !read_exact(e, s.movement, 8, &owner_after) || owner_after != expected_owner
+                || !read_relative(e, s.player, p->movement_alias_offset, 8, &alias_after) || alias_after != s.movement) return false;
+        } else if (p->root_kind == HW_WINDOWS_ROOT_FOREVER_70888) {
+            HWSnapshot confirmation = {0};
+            uintptr_t movement_after = 0, alias_after = 0;
+            if (!forever_root(e, &confirmation)) return false;
+            confirmation.movement = s.movement;
+            if (!same_player(&s, &confirmation) || confirmation.map != s.map
+                || !read_relative(e, s.player, p->movement_offset, 8, &movement_after) || movement_after != s.movement
                 || !read_relative(e, s.player, p->movement_alias_offset, 8, &alias_after) || alias_after != s.movement) return false;
         }
     }
@@ -519,12 +570,20 @@ static bool image_header(HANDLE file, uint32_t *size) {
     return true;
 }
 
+static const HWWindowsClientProfile *const hw_windows_profiles[] = {
+    &hw_windows_midnight_68974,
+    &hw_windows_forever_70888
+};
+
 static const HWWindowsClientProfile *profile_for_file(HANDLE file) {
     char hex[65];
     uint32_t image_size = 0;
     if (!image_header(file, &image_size) || !file_hash(file, hex)) return NULL;
-    const HWWindowsClientProfile *p = &hw_windows_midnight_68974;
-    return image_size == p->image_size && !strcmp(hex, p->sha256) ? p : NULL;
+    for (size_t i = 0; i < sizeof(hw_windows_profiles) / sizeof(hw_windows_profiles[0]); ++i) {
+        const HWWindowsClientProfile *p = hw_windows_profiles[i];
+        if (image_size == p->image_size && !strcmp(hex, p->sha256)) return p;
+    }
+    return NULL;
 }
 
 static bool process_path(DWORD pid, wchar_t path[32768]) {
@@ -626,8 +685,8 @@ int hw_engine_attach(HWEngine *e, int32_t pid) {
     const HWWindowsClientProfile *p = file != INVALID_HANDLE_VALUE ? profile_for_file(file) : NULL;
     if (!p) {
         if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
-        message(e, "Файл Windows-клиента не совпадает с проверенной сборкой Firestorm Midnight 68974.",
-                "The Windows client file does not match the verified Firestorm Midnight 68974 distribution.");
+        message(e, "Файл Windows-клиента не совпадает с проверенными сборками (Firestorm Midnight 12.0.7.68974, Forever 1.60.1.70888).",
+                "The Windows client file does not match a verified distribution (Firestorm Midnight 12.0.7.68974, Forever 1.60.1.70888).");
         return 0;
     }
     /* VirtualQueryEx requires QUERY_INFORMATION on native Windows; the limited
@@ -664,8 +723,8 @@ int hw_engine_attach(HWEngine *e, int32_t pid) {
         message(e, "Процесс игры изменился во время подключения.", "The game process changed during connection.");
         return 0;
     }
-    message(e, "Windows-клиент 68974 распознан. Проверка файла выполнена.",
-            "Windows client 68974 recognized. File verification passed.");
+    message(e, "Windows-клиент распознан (сборка %u). Проверка файла выполнена.",
+            "Windows client recognized (build %u). File verification passed.", p->build);
     return 1;
 }
 
@@ -697,7 +756,8 @@ int hw_engine_discover(HWEngine *e, HWProgressCallback callback, void *context) 
     if (!e->profile->speed_verified && !e->profile->teleport_verified && !e->profile->flight_verified)
         message(e, "Персонаж найден. Доступно чтение координат и скорости; изменение движения пока отключено.",
                 "Character found. Position and speed reads are available; movement changes remain disabled.");
-    else if (e->profile->root_kind == HW_WINDOWS_ROOT_MIDNIGHT_68974)
+    else if (e->profile->root_kind == HW_WINDOWS_ROOT_MIDNIGHT_68974
+             || e->profile->root_kind == HW_WINDOWS_ROOT_FOREVER_70888)
         message(e, "ЭКСПЕРИМЕНТ: скорость и телепорт доступны для ручной проверки; работа записей в игре не подтверждена.",
                 "EXPERIMENTAL: speed and teleport are available for manual testing; live writes are untested.");
     else message(e, "Персонаж найден. Доступны подтверждённые функции Windows-профиля.",

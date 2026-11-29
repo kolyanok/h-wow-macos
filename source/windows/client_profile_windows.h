@@ -6,7 +6,11 @@
 
 typedef enum {
     HW_WINDOWS_ROOT_PLAIN = 0,
-    HW_WINDOWS_ROOT_MIDNIGHT_68974 = 1
+    HW_WINDOWS_ROOT_MIDNIGHT_68974 = 1,
+    /* Forever 1.60.1.70888 Win64: the world context (.data -> World; GUID at +0x10, map at +0x20) and a
+     * .data-rooted vector of 16-byte records whose +8 is an object pointer. The record whose object carries
+     * the world's active GUID is the player. Verified live under CrossOver: two probes, one session. */
+    HW_WINDOWS_ROOT_FOREVER_70888 = 2
 } HWWindowsRootKind;
 
 /* A hash identifies a distribution; it does not prove a memory layout. Each
@@ -31,6 +35,12 @@ typedef struct HWWindowsClientProfile {
      * a current world GUID, generation-checked manager handle and cache cross-
      * check; none of its current pointers or GUID values are stored here. */
     uint32_t player_root_rva;
+    /* FOREVER_70888: player_root_rva is the .data slot of the vector's first record,
+     * player_root_end_rva the slot of its end pointer; element_size bytes per record, the object
+     * pointer at element_object_offset. Both slots are re-read and compared before use. */
+    uint32_t player_root_end_rva;
+    uint32_t element_size;
+    uint32_t element_object_offset;
     uint32_t player_path[6];
     uint32_t player_path_depth;
     uint32_t movement_offset;
@@ -80,6 +90,40 @@ static const HWWindowsClientProfile hw_windows_midnight_68974 = {
     /* Route fields are unverified. Experimental teleport requires every known
      * primary flag clear, plus the independent position/parent/map guards. */
     .moving_mask = UINT32_MAX
+};
+
+/* Forever 1.60.1.70888, Windows x64, WoW.exe SHA-256 054a166a... (official product files from the
+ * realm's CDN). Structure offsets come from the verified ARM64 70888 profile (same build, the
+ * Midnight Windows profile confirms that these member offsets are shared across platforms);
+ * the .data roots and the movement vtable were read from the live Win64 process:
+ *   .data 0x6c34978 -> World (+0x10 active GUID, +0x20 map; the client writes it at 0x2616f5)
+ *   .data 0x4cce5f8 -> vector begin, 0x4cce600 -> vector end; records {u64, Object*} of 16 bytes
+ *   movement vtable = image + 0x40961e0; player vtable = image + 0x40e64f8
+ * Speed row at +0x238 (run +0x23c, flight +0x250), flags at +0x190, position +0x20, transport +0x10.
+ * Teleport guards use the ARM64 profile's position-input and position-forbidden bits. */
+static const HWWindowsClientProfile hw_windows_forever_70888 = {
+    .build = 70888,
+    .sha256 = "054a166a86c2ab79f49366d319458a77c0653f0410c6add534385796f1dc32a9",
+    .preferred_image_base = UINT64_C(0x140000000),
+    .image_size = UINT32_C(0x730d000),
+    .read_layout_verified = true,
+    .speed_verified = HW_WINDOWS_EXPERIMENTAL_CAPABILITY,
+    .teleport_verified = HW_WINDOWS_EXPERIMENTAL_CAPABILITY,
+    .flight_verified = false,
+    .read_speed_values = true,
+    .root_kind = HW_WINDOWS_ROOT_FOREVER_70888,
+    .world_context_rva = 0x6c34978, .map_rva_or_offset = 0x20,
+    .player_root_rva = 0x4cce5f8, .player_root_end_rva = 0x4cce600,
+    .element_size = 16, .element_object_offset = 8,
+    .movement_offset = 0xa8, .movement_is_inline = false, .movement_alias_offset = 0xe0,
+    .movement_vtable_rva = 0x40961e0,
+    .guid_offset = 0x10,
+    .position_offset = 0x20, .run_speed_offset = 0x23c, .flight_speed_offset = 0x250,
+    .flags_offset = 0x190, .transport_offset = 0x10, .transport_size = 16,
+    /* ARM64 70888: positionInputMask = 0xff | bit21 | bit22, positionForbiddenMask = bit11 | bit12.
+     * Teleport requires all of them clear; the spline-active bit is not modelled here (mask 0). */
+    .moving_mask = UINT32_C(0xc018ff), .airborne_mask = 0, .can_fly_mask = 0,
+    .path_active_mask = 0
 };
 
 #undef HW_WINDOWS_EXPERIMENTAL_CAPABILITY

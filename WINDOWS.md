@@ -24,6 +24,21 @@ While connected, the teleport catalog automatically shows destinations on the ve
 
 After a successful teleport, the UI reads the position again. A confirmed result in the same character/map session preserves saved slots and allows the next teleport without another manual read. Failed or inconsistent verification clears that state and requires a new read; the UI never retries the teleport automatically. Map, character and session changes still invalidate saved positions.
 
+## Forever 1.60.1.70888 (Windows x64)
+
+A second profile recognizes the Forever client **1.60.1.70888**, PE32+ AMD64, `Wow.exe` SHA-256:
+
+`054a166a86c2ab79f49366d319458a77c0653f0410c6add534385796f1dc32a9`
+
+The executable is the realm's official Win64 product file (install manifest verified by MD5). Its structure offsets (GUID +0x10, movement +0xa8 with the +0xe0 alias, position +0x20, speed row +0x238 with run +0x23c and flight +0x250, flags +0x190, transport +0x10) are taken from the verified ARM64 70888 profile; the Midnight Windows profile shows that these member offsets are shared across platforms. The movement vtable (`image + 0x40961e0`) and the `.data` roots were read from the live Win64 process under CrossOver and confirmed by two probes in one session:
+
+- `.data 0x6c34978` → the world context; the active player GUID is at +0x10 (the client stores it there on login) and the map at +0x20.
+- `.data 0x4cce5f8` / `0x4cce600` → the begin and end of a vector of 16-byte `{tag, Object*}` records. The record whose object carries the world's active GUID is the player; a record with another GUID is skipped. Both slots, the world pointer, the GUID and the map are re-read and compared on every snapshot.
+
+The client's handle pool (`.data 0x4728be0`) resolves unit tokens to GUIDs, not to object pointers, and is not used. Speed and teleport are compiled only by `-ExperimentalWrites`, exactly as for Midnight; fly and wall climb remain disabled. Teleport guards use the ARM64 profile's position-input and position-forbidden flag bits (`0xc018ff`); the spline-active bit is not modelled (mask 0), as for Midnight.
+
+**Status of this profile:** the root and the field reads were confirmed live in one session (player, movement, GUID, map 1, coordinates and the baseline speed row); the engine's fixture test covers the decoy, GUID-type, map-range, vector-bounds, alias, vtable and slot-stability rejections. A relogin/zone-change confirmation and live writes have not been performed yet.
+
 ## Validation status of this update
 
 - Windows field layout: confirmed by independent live observations at two positions.
