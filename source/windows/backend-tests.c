@@ -59,8 +59,8 @@ static void profile_and_bounds(void) {
     assert(!strcmp(hw_windows_forever_70888.sha256,
                    "054a166a86c2ab79f49366d319458a77c0653f0410c6add534385796f1dc32a9"));
     assert(hw_windows_forever_70888.read_layout_verified && hw_windows_forever_70888.read_speed_values);
-    assert(!hw_windows_forever_70888.flight_verified);
     assert(hw_windows_forever_70888.speed_verified == hw_windows_midnight_68974.speed_verified);
+    assert(hw_windows_forever_70888.flight_verified == hw_windows_midnight_68974.speed_verified); /* experimental, like speed */
     assert(hw_windows_forever_70888.teleport_verified == hw_windows_midnight_68974.teleport_verified);
     assert(hw_windows_forever_70888.world_context_rva == 0x6c34978 && hw_windows_forever_70888.map_rva_or_offset == 0x20);
     assert(hw_windows_forever_70888.player_root_rva == 0x4cce5f8 && hw_windows_forever_70888.player_root_end_rva == 0x4cce600);
