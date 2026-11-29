@@ -4,23 +4,22 @@ Movement tool for selected WoW Forever and Firestorm Midnight clients. The macOS
 
 Based on **H-WoW by [Spiider11](https://www.ownedcore.com/forums/members/422850-spiider11.html)**. See the [original H-WoW thread on OwnedCore](https://www.ownedcore.com/forums/world-of-warcraft/world-of-warcraft-emulator-servers/wow-emu-programs/328724-h-wow-emulator-hack-4-0-6a-4-1-0-a.html). Credit for the original H-WoW project belongs to Spiider11.
 
-**[Download the latest published release](https://github.com/kolyanok/h-wow-macos/releases/latest)**. Windows release-candidate packaging and exact supported Windows clients are documented in [WINDOWS.md](WINDOWS.md).
+**Windows and macOS are supported in version 0.10.0.**
+
+- **[Windows x64 — one EXE](https://github.com/kolyanok/h-wow-macos/releases/latest/download/H-WoW-Windows-x64.exe)** · [ZIP with the same EXE](https://github.com/kolyanok/h-wow-macos/releases/latest/download/H-WoW-Windows-x64.zip)
+- **[macOS Apple Silicon — app ZIP](https://github.com/kolyanok/h-wow-macos/releases/latest/download/H-WoW-macOS-arm64.zip)**
+- [Release notes and all downloads](https://github.com/kolyanok/h-wow-macos/releases/latest)
 
 <img src="docs/images/h-wow-macos-en.png" alt="H-WoW 0.9.2 English interface on macOS" width="520">
 
 ## Requirements and supported clients
 
-The following table describes the macOS client profiles. Windows x64 has separate profiles for Forever **1.60.1.70888** and Firestorm Midnight **12.0.7.68974**; see [WINDOWS.md](WINDOWS.md).
+| Platform | Requirements | Supported client profiles |
+| --- | --- | --- |
+| macOS | macOS 14+, Apple Silicon, ARM64 game client | Forever `1.60.1.70888` / `70938`; Firestorm Midnight `12.0.7.68974` |
+| Windows | Windows 10 or later, x64 game client | Forever `1.60.1.70888`; Firestorm Midnight `12.0.7.68974` |
 
-- macOS 14 or later and an Apple Silicon Mac.
-- An already-running **ARM64** game client. Intel and Rosetta game processes are not supported.
-- macOS permission to inspect the selected game process, if requested.
-
-| Client | Exact supported version |
-| --- | --- |
-| WoW Forever | `1.60.1.70888` |
-| WoW Forever | `1.60.1.70938` |
-| Firestorm Midnight | `12.0.7.68974` |
+The macOS build does not support Intel or Rosetta game processes. Allow macOS Developer Tools access if requested. Windows executable hashes and build instructions are listed in [WINDOWS.md](WINDOWS.md). Under CrossOver, run H-WoW and WoW in the same bottle.
 
 Static profiles are tied to inspected executable SHA-256 hashes, not just version strings. Version 0.9.1 recognizes the prepared Firestorm launcher client with SHA-256 `396ff42bcbf92a1948fda372e7eb1e8dadc7931e215906b0791f318b660219fb`. Unknown Midnight executables are rejected. A changed game executable requires a compatibility review before adding its hash.
 
@@ -60,8 +59,8 @@ The following describes behavior reported by the author during live use, rather 
 
 ## Getting started
 
-1. Download the release ZIP, extract it and open **H-WoW Local.app**.
-2. Start a supported WoW client in ARM64 mode and enter the world.
+1. Download the build for your platform. On macOS, extract the ZIP and open **H-WoW Local.app**. On Windows, run **H-WoW-Windows-x64.exe**; the optional ZIP contains that same single EXE.
+2. Start a supported game client and enter the world: ARM64 on macOS, Win64 on Windows.
 3. Select the game process in H-WoW and connect. Allow Developer Tools access if macOS asks.
 4. Wait for the active character and movement fields to be identified, then use the available controls.
 5. For a teleport, read the current position first, select a destination on the **current map**, fill the fields and use the separate teleport button. Make an ordinary movement afterward so the client can update its position.
@@ -85,7 +84,7 @@ The per-user file is `~/Library/Application Support/H-WoW/teleports.json` on mac
 
 ## Build and test
 
-The Windows target has its own interface and process engine in the same repository. Its release-candidate build produces one self-contained EXE that includes the Swift runtime, catalog and notices. The launcher unpacks the runtime into a per-user cache before starting the interface. See [WINDOWS.md](WINDOWS.md) for build and validation instructions.
+The Windows target has its own interface and process engine in the same repository. Its Windows build produces one self-contained EXE that includes the Swift runtime, catalog and notices. The launcher unpacks the runtime into a per-user cache before starting the interface. See [WINDOWS.md](WINDOWS.md) for build and validation instructions.
 
 Install Apple's Command Line Tools, then run from the repository root:
 

@@ -1,4 +1,6 @@
-# H-WoW Windows 0.10.0 release candidate
+# H-WoW for Windows 0.10.0
+
+**[Download the Windows EXE](https://github.com/kolyanok/h-wow-macos/releases/latest/download/H-WoW-Windows-x64.exe)** · [ZIP with one EXE](https://github.com/kolyanok/h-wow-macos/releases/latest/download/H-WoW-Windows-x64.zip) · [Release notes](https://github.com/kolyanok/h-wow-macos/releases/latest)
 
 The Windows version has its own Swift interface in `source/windows/App.swift` and Win32 adapters. The macOS interface lives in `source/App.swift` and uses AppKit. Localization, the teleport model/store and bundled destinations are shared; each platform has its own process-memory engine. Windows does not use SwiftUI or macOS offsets for process access.
 
@@ -9,9 +11,9 @@ The Windows version has its own Swift interface in `source/windows/App.swift` an
 | Firestorm Midnight 12.0.7 | 68974 | `8cbbbe902617cb75ecd51b8dbe05bfdd029a586dfa9cf66aeb5704b55588151e` | Speed, teleport; flight unavailable |
 | Forever 1.60.1 | 70888 | `054a166a86c2ab79f49366d319458a77c0653f0410c6add534385796f1dc32a9` | Speed, teleport, experimental flight |
 
-Unknown executable hashes are rejected. The default source build keeps writes disabled. `-ExperimentalWrites` enables the supported experimental movement capabilities for a test/release-candidate package. Wall climb remains unavailable.
+Unknown executable hashes are rejected. The default source build keeps writes disabled. `-ExperimentalWrites` enables the supported experimental movement capabilities in the distributed Windows package. Wall climb remains unavailable.
 
-The user reported successful manual use of earlier test builds. Automated fixtures and UI checks do not establish compatibility with every server or protection from disconnects/bans. Prior Firestorm testing reported a disconnect/ban when speedhack was combined with a flying mount. This preparation does not publish a stable GitHub release.
+The user reported successful manual use of earlier builds. Automated fixtures and UI checks do not establish compatibility with every server or protection from disconnects/bans. Prior Firestorm testing reported a disconnect/ban when speedhack was combined with a flying mount.
 
 ## One EXE distribution
 
