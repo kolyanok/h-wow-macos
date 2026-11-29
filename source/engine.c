@@ -1835,6 +1835,8 @@ int hw_engine_detach(HWEngine *e) {
     return 1;
 }
 
+const char *hw_engine_last_failure(const HWEngine *e) { (void)e; return NULL; }
+void hw_engine_debug_text(HWEngine *e, char *out, size_t capacity) { (void)e; if (out && capacity) out[0] = 0; }
 void hw_engine_cancel(HWEngine *e) { if (e) atomic_store(&e->cancelled, true); }
 void hw_engine_reset_cancel(HWEngine *e) { if (e) atomic_store(&e->cancelled, false); }
 int hw_engine_is_attached(const HWEngine *e) { return e && e->attached; }

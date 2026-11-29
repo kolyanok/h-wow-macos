@@ -2,6 +2,7 @@
 #define HWOW_LOCAL_ENGINE_H
 
 #include <stdint.h>
+#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -80,6 +81,10 @@ float hw_engine_multiplier(const HWEngine *engine);
 float hw_engine_current_speed(const HWEngine *engine);
 float hw_engine_current_flight_speed(const HWEngine *engine);
 const char *hw_engine_message(const HWEngine *engine);
+/* Diagnostics for the Windows engine: the stage name of the last failed character snapshot (NULL
+ * after a successful one) and a text dump of the current root pointers for the attached client. */
+const char *hw_engine_last_failure(const HWEngine *engine);
+void hw_engine_debug_text(HWEngine *engine, char *out, size_t capacity);
 
 #ifdef __cplusplus
 }

@@ -67,6 +67,7 @@ struct HWEngine {
     uint64_t generation;
     atomic_bool cancelled;
     char message[1024];
+    char failure[64];
 #ifdef HW_WINDOWS_ENGINE_TEST
     HWTestMemory *test;
     uint32_t test_identity;
@@ -373,41 +374,92 @@ static bool midnight_root(const HWEngine *e, HWSnapshot *s) {
 }
 
 /* Forever 70888 root. The world context carries the active player's GUID and the map; the .data
- * vector holds {tag, Object*} records for the client's active objects. The record whose object
- * carries that GUID is the player. Everything is re-read and compared; nothing is cached across
- * reads. External read of data only: no target code is invoked and no protection is changed. */
-static bool forever_root(const HWEngine *e, HWSnapshot *s) {
+ * vector holds 16-byte {tag, Object*} records for the client's player objects. The record whose
+ * object carries that GUID is the player. Every read is fresh; the confirmation pass in snapshot()
+ * proves that the same world, GUID, player and movement are still there. External read of data
+ * only: no target code is invoked and no protection is changed. A failure records its stage. */
+static bool fail_stage(HWEngine *e, const char *stage) {
+    if (e) snprintf(e->failure, sizeof(e->failure), "%s", stage);
+    return false;
+}
+
+static bool forever_root(HWEngine *e, HWSnapshot *s) {
     const HWWindowsClientProfile *p = e->profile;
-    uintptr_t world = 0, begin = 0, end = 0, world_after = 0, begin_after = 0, end_after = 0;
-    if (!read_relative(e, e->image_base, p->world_context_rva, 8, &world)
-        || !read_relative(e, e->image_base, p->player_root_rva, 8, &begin)
-        || !read_relative(e, e->image_base, p->player_root_end_rva, 8, &end)
-        || !read_relative(e, e->image_base, p->world_context_rva, 8, &world_after)
-        || !read_relative(e, e->image_base, p->player_root_rva, 8, &begin_after)
-        || !read_relative(e, e->image_base, p->player_root_end_rva, 8, &end_after)
-        || world != world_after || begin != begin_after || end != end_after) return false;
-    if (world < UINT64_C(0x10000) || world >= UINT64_C(0x0000800000000000)
-        || !read_relative(e, world, p->guid_offset, sizeof(s->guid), s->guid)
-        || (!s->guid[0] && !s->guid[1]) || (s->guid[1] >> 58) != 2
-        || !read_relative(e, world, p->map_rva_or_offset, sizeof(s->map), &s->map)
-        || s->map > 100000) return false;
-    if (begin < UINT64_C(0x10000) || begin >= UINT64_C(0x0000800000000000) || end < begin
-        || p->element_size < 8 || p->element_size > 0x1000 || p->element_object_offset >= p->element_size
-        || end - begin > 64u * p->element_size || (end - begin) % p->element_size) return false;
-    bool found = false;
-    for (uintptr_t record = begin; record < end && !found; record += p->element_size) {
-        uintptr_t object = 0;
-        uint64_t guid[2] = {0};
-        if (!read_relative(e, record, p->element_object_offset, sizeof(object), &object)
-            || object < UINT64_C(0x10000) || object >= UINT64_C(0x0000800000000000)
-            || !read_relative(e, object, p->guid_offset, sizeof(guid), guid)
-            || memcmp(guid, s->guid, sizeof(guid))) continue;
-        s->player = object;
-        found = true;
+    uintptr_t world = 0, begin = 0, end = 0;
+    if (!read_relative(e, e->image_base, p->world_context_rva, 8, &world)) return fail_stage(e, "world-slot");
+    if (!read_relative(e, e->image_base, p->player_root_rva, 8, &begin)) return fail_stage(e, "begin-slot");
+    if (!read_relative(e, e->image_base, p->player_root_end_rva, 8, &end)) return fail_stage(e, "end-slot");
+    if (world < UINT64_C(0x10000) || world >= UINT64_C(0x0000800000000000)) return fail_stage(e, "world-range");
+    if (!read_relative(e, world, p->guid_offset, sizeof(s->guid), s->guid)) return fail_stage(e, "world-guid-read");
+    if (!s->guid[0] && !s->guid[1]) return fail_stage(e, "world-guid-zero");
+    if ((s->guid[1] >> 58) != 2) return fail_stage(e, "world-guid-type");
+    if (!read_relative(e, world, p->map_rva_or_offset, sizeof(s->map), &s->map)) return fail_stage(e, "map-read");
+    if (s->map > 100000) return fail_stage(e, "map-range");
+    if (begin < UINT64_C(0x10000) || begin >= UINT64_C(0x0000800000000000)) return fail_stage(e, "begin-range");
+    if (end < begin) return fail_stage(e, "end-before-begin");
+    if (p->element_size < 8 || p->element_size > 0x1000 || p->element_object_offset >= p->element_size
+        || p->element_object_offset > p->element_size - 8) return fail_stage(e, "element-layout");
+    uint64_t bytes = end - begin;
+    if (bytes % p->element_size) return fail_stage(e, "vector-unaligned");
+    if (bytes > 1024u * p->element_size) return fail_stage(e, "vector-too-large");
+    /* The vector changes as players come into and leave view; read it in one call and look for
+     * the record whose object carries the world's GUID. Garbage or freed records simply skip. */
+    unsigned char buffer[64 * 1024];
+    if (bytes <= sizeof buffer) {
+        if (bytes && !read_exact(e, begin, (size_t)bytes, buffer)) return fail_stage(e, "vector-read");
     }
     s->world_context = world;
-    return found;
+    for (uint64_t offset = 0; offset < bytes; offset += p->element_size) {
+        uintptr_t object = 0;
+        uint64_t guid[2] = {0};
+        if (bytes <= sizeof buffer) memcpy(&object, buffer + offset + p->element_object_offset, sizeof(object));
+        else if (!read_relative(e, begin + (uint32_t)offset, p->element_object_offset, sizeof(object), &object)) continue;
+        if (object < UINT64_C(0x10000) || object >= UINT64_C(0x0000800000000000)) continue;
+        if (!read_relative(e, object, p->guid_offset, sizeof(guid), guid) || memcmp(guid, s->guid, sizeof(guid))) continue;
+        s->player = object;
+        return true;
+    }
+    return fail_stage(e, "player-record-missing");
 }
+
+/* Text dump of the current root pointers, for the live diagnostic tool only. */
+void hw_engine_debug_text(HWEngine *e, char *out, size_t capacity) {
+    if (!out || !capacity) return;
+    out[0] = 0;
+    if (!e || !e->attached || !e->profile || e->profile->root_kind != HW_WINDOWS_ROOT_FOREVER_70888) return;
+    const HWWindowsClientProfile *p = e->profile;
+    uintptr_t world = 0, begin = 0, end = 0;
+    uint64_t guid[2] = {0};
+    uint32_t map = 0;
+    size_t n = 0;
+    read_relative(e, e->image_base, p->world_context_rva, 8, &world);
+    read_relative(e, e->image_base, p->player_root_rva, 8, &begin);
+    read_relative(e, e->image_base, p->player_root_end_rva, 8, &end);
+    if (world >= UINT64_C(0x10000) && world < UINT64_C(0x0000800000000000)) {
+        read_relative(e, world, p->guid_offset, sizeof(guid), guid);
+        read_relative(e, world, p->map_rva_or_offset, sizeof(map), &map);
+    }
+    n += (size_t)snprintf(out + n, capacity - n, "world=0x%llx guid=%016llx%016llx map=%u begin=0x%llx end=0x%llx\n",
+                          (unsigned long long)world, (unsigned long long)guid[1], (unsigned long long)guid[0], map,
+                          (unsigned long long)begin, (unsigned long long)end);
+    if (begin >= UINT64_C(0x10000) && end >= begin && end - begin <= 4096u * p->element_size) {
+        unsigned char buffer[64 * 1024];
+        uint64_t bytes = end - begin;
+        if (bytes && bytes <= sizeof buffer && read_exact(e, begin, (size_t)bytes, buffer)) {
+            int shown = 0;
+            for (uint64_t offset = 0; offset < bytes && shown < 24 && n < capacity; offset += p->element_size, ++shown) {
+                uintptr_t object = 0; uint64_t og[2] = {0}; int ok = 0;
+                memcpy(&object, buffer + offset + p->element_object_offset, sizeof(object));
+                if (object >= UINT64_C(0x10000) && object < UINT64_C(0x0000800000000000))
+                    ok = read_relative(e, object, p->guid_offset, sizeof(og), og) && !memcmp(og, guid, sizeof(og));
+                n += (size_t)snprintf(out + n, capacity - n, "  rec[%llu] tag=0x%llx object=0x%llx %s\n", (unsigned long long)(offset / p->element_size),
+                                      (unsigned long long)*(uint64_t *)(buffer + offset), (unsigned long long)object, ok ? "<== PLAYER" : "");
+            }
+        }
+    }
+}
+
+const char *hw_engine_last_failure(const HWEngine *e) { return e && e->failure[0] ? e->failure : NULL; }
 
 static bool snapshot(HWEngine *e, HWSnapshot *out) {
     if (!e || !e->profile || !e->profile->read_layout_verified || !process_identity(e)) return false;
@@ -431,8 +483,8 @@ static bool snapshot(HWEngine *e, HWSnapshot *out) {
             if (!read_relative(e, s.player, p->guid_offset, sizeof(s.guid), s.guid)) return false;
         }
         if (p->movement_is_inline) {
-            if (!add_address(s.player, p->movement_offset, &s.movement)) return false;
-        } else if (!read_relative(e, s.player, p->movement_offset, sizeof(s.movement), &s.movement)) return false;
+            if (!add_address(s.player, p->movement_offset, &s.movement)) return fail_stage(e, "movement-address");
+        } else if (!read_relative(e, s.player, p->movement_offset, sizeof(s.movement), &s.movement)) return fail_stage(e, "movement-read");
         if (p->root_kind == HW_WINDOWS_ROOT_MIDNIGHT_68974 || p->root_kind == HW_WINDOWS_ROOT_FOREVER_70888) {
             uintptr_t alias = 0;
             if (p->root_kind == HW_WINDOWS_ROOT_MIDNIGHT_68974) {
@@ -440,20 +492,20 @@ static bool snapshot(HWEngine *e, HWSnapshot *out) {
                 if (!add_address(s.player, p->movement_owner_bias, &expected_owner)
                     || !read_exact(e, s.movement, 8, &owner) || owner != expected_owner) return false;
             }
-            if (!read_relative(e, s.player, p->movement_alias_offset, 8, &alias) || alias != s.movement) return false;
+            if (!read_relative(e, s.player, p->movement_alias_offset, 8, &alias) || alias != s.movement) return fail_stage(e, "movement-alias");
         }
         if (p->movement_vtable_rva) {
             uintptr_t actual, expected;
             if (!add_address(e->image_base, p->movement_vtable_rva, &expected)
-                || !read_exact(e, s.movement, sizeof(actual), &actual) || actual != expected) return false;
+                || !read_exact(e, s.movement, sizeof(actual), &actual) || actual != expected) return fail_stage(e, "movement-vtable");
         }
         if ((p->root_kind == HW_WINDOWS_ROOT_PLAIN
              && !read_relative(e, p->map_is_global ? e->image_base : s.player,
                                p->map_rva_or_offset, sizeof(s.map), &s.map))
-            || !read_relative(e, s.movement, p->position_offset, sizeof(s.xyz), s.xyz)) return false;
+            || !read_relative(e, s.movement, p->position_offset, sizeof(s.xyz), s.xyz)) return fail_stage(e, "position-read");
         if ((p->speed_verified || p->read_speed_values)
             && (!read_relative(e, s.movement, p->run_speed_offset, sizeof(s.run), &s.run)
-                || !read_relative(e, s.movement, p->flight_speed_offset, sizeof(s.flight), &s.flight))) return false;
+                || !read_relative(e, s.movement, p->flight_speed_offset, sizeof(s.flight), &s.flight))) return fail_stage(e, "speed-read");
         if (p->flight_verified || p->teleport_verified || p->root_kind == HW_WINDOWS_ROOT_MIDNIGHT_68974
             || p->root_kind == HW_WINDOWS_ROOT_FOREVER_70888) {
             if (!read_relative(e, s.movement, p->flags_offset, sizeof(s.flags), &s.flags)) return false;
@@ -480,14 +532,15 @@ static bool snapshot(HWEngine *e, HWSnapshot *out) {
             uintptr_t movement_after = 0, alias_after = 0;
             if (!forever_root(e, &confirmation)) return false;
             confirmation.movement = s.movement;
-            if (!same_player(&s, &confirmation) || confirmation.map != s.map
-                || !read_relative(e, s.player, p->movement_offset, 8, &movement_after) || movement_after != s.movement
-                || !read_relative(e, s.player, p->movement_alias_offset, 8, &alias_after) || alias_after != s.movement) return false;
+            if (!same_player(&s, &confirmation) || confirmation.map != s.map) return fail_stage(e, "confirmation-identity");
+            if (!read_relative(e, s.player, p->movement_offset, 8, &movement_after) || movement_after != s.movement) return fail_stage(e, "confirmation-movement");
+            if (!read_relative(e, s.player, p->movement_alias_offset, 8, &alias_after) || alias_after != s.movement) return fail_stage(e, "confirmation-alias");
         }
     }
-    if (!s.player || !s.movement || (!s.guid[0] && !s.guid[1]) || s.map > 100000
-        || !valid_xyz(s.xyz) || ((p->speed_verified || p->read_speed_values)
-                               && (!valid_speed(s.run) || !valid_speed(s.flight)))) return false;
+    if (!s.player || !s.movement || (!s.guid[0] && !s.guid[1]) || s.map > 100000) return fail_stage(e, "identity-range");
+    if (!valid_xyz(s.xyz)) return fail_stage(e, "position-invalid");
+    if ((p->speed_verified || p->read_speed_values) && (!valid_speed(s.run) || !valid_speed(s.flight))) return fail_stage(e, "speed-invalid");
+    if (e) e->failure[0] = 0;
     *out = s;
     return true;
 }
