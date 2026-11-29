@@ -1,0 +1,95 @@
+name: Windows Swift release candidate
+
+on:
+  push:
+    branches: [windows-midnight]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'source/windows/**'
+      - 'source/*-windows.ps1'
+      - 'source/Localization.swift'
+      - 'source/TeleportCatalog.swift'
+      - 'source/engine.h'
+      - 'resources/TeleportLocations.json'
+      - 'tests/**'
+      - '.github/workflows/windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install Swift for Windows x64
+        uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        with:
+          swift-version: swift-6.4.3-release
+          swift-build: 6.4.3-RELEASE
+          build_arch: amd64
+          cache: 'true'
+      - name: Build and test
+        shell: pwsh
+        run: ./source/build-windows.ps1 -ExperimentalWrites
+      - name: Smoke test packaged app
+        shell: pwsh
+        run: |
+          $App = Join-Path $PWD 'dist\H-WoW-Windows-x64\HWoW.exe'
+          $Metadata = Get-Content (Join-Path (Split-Path $App -Parent) 'build-metadata.json') -Raw | ConvertFrom-Json
+          if ($Metadata.experimental_writes -ne $true) { throw 'Expected the opt-in experimental-writes test artifact.' }
+          $OriginalPath = $env:Path
+          try {
+            # Test the delivered DLLs rather than a runtime found in Swift's PATH.
+            $env:Path = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\Wbem"
+            foreach ($Mode in @('--smoke-test', '--smoke-ui-states')) {
+              foreach ($Language in @('en', 'ru')) {
+                $OutputLog = Join-Path $env:RUNNER_TEMP "hwow-ui-$Mode-$Language.stdout.log"
+                $ErrorLog = Join-Path $env:RUNNER_TEMP "hwow-ui-$Mode-$Language.stderr.log"
+                $Process = Start-Process -FilePath $App -ArgumentList @($Mode, '--language', $Language) -WorkingDirectory (Split-Path $App -Parent) -RedirectStandardOutput $OutputLog -RedirectStandardError $ErrorLog -PassThru
+                if (-not $Process.WaitForExit(15000)) {
+                  $Process.Kill()
+                  throw "Packaged UI smoke test timed out ($Mode, $Language)."
+                }
+                $OutputText = Get-Content $OutputLog -Raw
+                $ErrorText = Get-Content $ErrorLog -Raw
+                if ($OutputText) { Write-Host $OutputText }
+                if ($ErrorText) { Write-Host $ErrorText }
+                if ($Process.ExitCode -ne 0) { throw "Packaged UI smoke test failed ($Mode, $Language): $($Process.ExitCode)" }
+                if ($Mode -eq '--smoke-ui-states') {
+                  foreach ($Label in @('connected discovery-refused status', 'connected Unicode status', 'read-only profile Unicode status', 'experimental capability and position-token gates', 'current-map scope and filter intersection', 'saved-slot continuity after confirmed teleport', 'persistent destination editor', 'transition recovery controls')) {
+                    if (-not $OutputText -or -not $OutputText.Contains("UI regression $Label [$Language]: passed")) {
+                      throw "Missing UI state regression confirmation ($Label, $Language)."
+                    }
+                  }
+                }
+              }
+            }
+          } finally {
+            $env:Path = $OriginalPath
+          }
+      - name: Smoke test single EXE
+        shell: pwsh
+        run: ./source/windows/test_single_exe.ps1 -Executable dist/H-WoW-Windows-x64-single/H-WoW-Windows-x64.exe -Manifest dist/H-WoW-Windows-x64-single/single-exe-manifest.json
+      - name: Upload single EXE release candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: H-WoW-Windows-x64-single-exe
+          path: dist/H-WoW-Windows-x64-single/H-WoW-Windows-x64.exe
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload unpacked diagnostic package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: H-WoW-Windows-x64-diagnostic
+          path: dist/H-WoW-Windows-x64/
+          if-no-files-found: error
+          retention-days: 14

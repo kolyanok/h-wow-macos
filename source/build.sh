@@ -24,7 +24,7 @@ clang -std=c11 -O2 -Wall -Wextra -Werror \
 swiftc -O -swift-version 5 -target "$ARCH_NAME-apple-macosx14.0" \
   -sdk "$SDK_PATH" -module-cache-path "$BUILD_DIR/swift-cache" \
   -import-objc-header "$SOURCE_DIR/engine.h" \
-  "$SOURCE_DIR/Localization.swift" "$SOURCE_DIR/App.swift" "$BUILD_DIR/engine.o" "$BUILD_DIR/client70938.o" -framework AppKit -framework CoreFoundation \
+  "$SOURCE_DIR/Localization.swift" "$SOURCE_DIR/TeleportCatalog.swift" "$SOURCE_DIR/App.swift" "$BUILD_DIR/engine.o" "$BUILD_DIR/client70938.o" -framework AppKit -framework CoreFoundation \
   -o "$STAGED_APP/Contents/MacOS/HWoWLocal"
 cp "$SOURCE_DIR/Info.plist" "$STAGED_APP/Contents/Info.plist"
 if [[ -f "$PACKAGE_DIR/resources/AppIcon.icns" ]]; then

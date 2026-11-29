@@ -6,87 +6,8 @@ private struct GameProcess {
     let supported: Bool
 }
 
-private struct TeleportLocation: Codable {
-    static let coordinateLimit = 17_000.0
-    let id: String
-    let name: String
-    let aliases: [String]
-    let category: String
-    let mapID: UInt32
-    let mapName: String
-    let x: Double
-    let y: Double
-    let z: Double
-    let description: String
-    let route: String?
-    let sourceURL: String?
-    var clientFamilies: [String]? = nil
-    var unavailableReason: String? = nil
-    var nameEn: String? = nil
-    var categoryEn: String? = nil
-    var mapNameEn: String? = nil
-    var descriptionEn: String? = nil
-    var routeEn: String? = nil
-    var unavailableReasonEn: String? = nil
-
-    private func display(_ russian: String, _ english: String?) -> String {
-        AppLanguage.current.usesEnglish ? (english ?? L(russian)) : russian
-    }
-
-    var displayName: String { display(name, nameEn) }
-    var displayCategory: String { display(category, categoryEn) }
-    var displayMapName: String { display(mapName, mapNameEn) }
-    var displayDescription: String { display(description, descriptionEn) }
-    var displayRoute: String? { route.map { display($0, routeEn) } }
-
-    var isValid: Bool {
-        !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !category.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !mapName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && [x, y, z].allSatisfy { $0.isFinite && abs($0) <= Self.coordinateLimit }
-    }
-
-    var searchableText: String {
-        ([id, name, category, mapName, description, route ?? "", nameEn ?? "", categoryEn ?? "",
-          mapNameEn ?? "", descriptionEn ?? "", routeEn ?? ""] + aliases).joined(separator: " ")
-    }
-
-    func supports(clientFamily: String) -> Bool {
-        (clientFamilies ?? ["forever"]).contains(clientFamily)
-    }
-
-    var unavailableNote: String? {
-        guard let russian = unavailableReason else { return nil }
-        let text = display(russian, unavailableReasonEn).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return nil }
-        return text
-    }
-}
-
-private struct TeleportCatalog: Codable {
-    let schemaVersion: Int
-    let locations: [TeleportLocation]
-
-    // The previously verified preset remains available if the bundled catalog cannot be loaded.
-    static let fallback = TeleportLocation(id: "gm-island", name: "Остров ГМ", aliases: ["GMIsland", "GM Island"],
-        category: "Особые места", mapID: 1, mapName: "Калимдор", x: 16226.2, y: 16257, z: 13.2022,
-        description: "Остров ГМ в Калимдоре.", route: nil,
-        sourceURL: "https://raw.githubusercontent.com/azerothcore/azerothcore-wotlk/master/data/sql/base/db_world/game_tele.sql",
-        nameEn: "GM Island", categoryEn: "Special places", mapNameEn: "Kalimdor", descriptionEn: "GM Island in Kalimdor.")
-
-    static func decode(_ data: Data) -> [TeleportLocation]? {
-        guard let catalog = try? JSONDecoder().decode(Self.self, from: data), catalog.schemaVersion == 1 else { return nil }
-        var ids = Set<String>()
-        let locations = catalog.locations.filter { $0.isValid && ids.insert($0.id).inserted }
-        return locations.isEmpty ? nil : locations
-    }
-
-    static func load(bundle: Bundle = .main) -> [TeleportLocation] {
-        guard let url = bundle.url(forResource: "TeleportLocations", withExtension: "json"),
-              let data = try? Data(contentsOf: url), let locations = decode(data) else { return [fallback] }
-        return locations
-    }
+private func catalogText(_ russian: String, _ english: String) -> String {
+    AppLanguage.current.usesEnglish ? english : russian
 }
 
 private struct EngineSnapshot {
@@ -476,7 +397,8 @@ private struct WindowPreferences {
 private final class SpeedWindowController: NSWindowController, NSWindowDelegate, NSSearchFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private static let multiplierValues: [Float] = [1.25, 1.5, 2, 3, 5, 10]
     private let bridge: EngineBridge
-    private let locationCatalog: [TeleportLocation]
+    private let catalogStore: TeleportCatalogStore
+    private var locationCatalog: [TeleportLocation]
     var onLanguageChange: ((AppLanguage) -> Void)?
     private let languagePicker = NSPopUpButton(frame: .zero, pullsDown: false)
     private let languageHint = NSTextField(wrappingLabelWithString: "")
@@ -528,6 +450,13 @@ private final class SpeedWindowController: NSWindowController, NSWindowDelegate,
     private let catalogRoute = NSTextField(wrappingLabelWithString: "")
     private let catalogHint = NSTextField(wrappingLabelWithString: "")
     private let catalogFillButton = NSButton(title: L("Подставить"), target: nil, action: nil)
+    private let catalogAddButton = NSButton(title: catalogText("Добавить", "Add"), target: nil, action: nil)
+    private let catalogEditButton = NSButton(title: catalogText("Изменить", "Edit"), target: nil, action: nil)
+    private let catalogDeleteButton = NSButton(title: catalogText("Удалить", "Delete"), target: nil, action: nil)
+    private let catalogResetButton = NSButton(title: catalogText("Сбросить", "Reset"), target: nil, action: nil)
+    private let catalogStorageStatus = NSTextField(wrappingLabelWithString: "")
+    private var lastRemovedLocation: TeleportLocation?
+    private var catalogNeedsReload = false
     private var filteredLocations: [TeleportLocation] = []
     private var catalogCategories: [String] = []
     private var catalogMaps: [(id: UInt32, name: String)] = []
@@ -548,7 +477,9 @@ private final class SpeedWindowController: NSWindowController, NSWindowDelegate,
 
     init(bridge: EngineBridge, catalog: [TeleportLocation]? = nil, preferences: WindowPreferences? = nil) {
         self.bridge = bridge
-        self.locationCatalog = catalog ?? TeleportCatalog.load()
+        let store = TeleportCatalogStore(bundledLocations: catalog ?? TeleportCatalog.load())
+        self.catalogStore = store
+        self.locationCatalog = store.locations
         self.pendingWindowPreferences = preferences
         if let preferences { self.selectedMultiplier = preferences.multiplier }
         let availableHeight = (NSScreen.main?.visibleFrame.height ?? 900) - 50
@@ -927,7 +858,9 @@ private final class SpeedWindowController: NSWindowController, NSWindowDelegate,
             savePointButtons.append(save)
             goPointButtons.append(go)
         }
-        let sessionNote = NSTextField(wrappingLabelWithString: L("Точки не сохраняются после закрытия приложения."))
+        let sessionNote = NSTextField(wrappingLabelWithString: catalogText(
+            "Эти три быстрые точки действуют до закрытия приложения. Постоянные точки добавляй в каталог кнопкой «Добавить».",
+            "These three quick slots last until the app closes. Use Add in the catalog for permanent locations."))
         sessionNote.font = .systemFont(ofSize: 10)
         sessionNote.textColor = .tertiaryLabelColor
         sessionNote.maximumNumberOfLines = 2
@@ -1027,15 +960,278 @@ private final class SpeedWindowController: NSWindowController, NSWindowDelegate,
         catalogFillButton.translatesAutoresizingMaskIntoConstraints = false
         catalogFillButton.widthAnchor.constraint(equalToConstant: 100).isActive = true
         let fillRow = row([catalogHint, catalogFillButton], spacing: 8)
-        let content = column([catalogSearch, filters, list, catalogCount, catalogTitle, catalogDescription, catalogRoute, fillRow], spacing: 8)
+        let editorButtons = [catalogAddButton, catalogEditButton, catalogDeleteButton, catalogResetButton]
+        let editorActions = [#selector(addCatalogLocation), #selector(editCatalogLocation),
+                             #selector(deleteCatalogLocation), #selector(resetCatalogLocation)]
+        for (index, button) in editorButtons.enumerated() {
+            button.bezelStyle = .rounded
+            button.controlSize = .small
+            button.font = .systemFont(ofSize: 11)
+            button.target = self
+            button.action = editorActions[index]
+            button.setAccessibilityIdentifier(["teleport-catalog-add", "teleport-catalog-edit",
+                                               "teleport-catalog-delete", "teleport-catalog-reset"][index])
+        }
+        let editorRow = row(editorButtons, spacing: 8)
+        editorRow.distribution = .fillEqually
+        catalogStorageStatus.font = .systemFont(ofSize: 10)
+        catalogStorageStatus.maximumNumberOfLines = 3
+        catalogStorageStatus.isSelectable = true
+        catalogStorageStatus.setAccessibilityIdentifier("teleport-catalog-storage-status")
+        updateCatalogStorageStatus()
+        let content = column([catalogSearch, filters, list, editorRow, catalogStorageStatus, catalogCount,
+                              catalogTitle, catalogDescription, catalogRoute, fillRow], spacing: 8)
         content.detachesHiddenViews = true
         content.setAccessibilityIdentifier("teleport-catalog")
-        for view in [catalogSearch, filters, list, catalogCount, catalogTitle, catalogDescription, catalogRoute, fillRow] {
+        for view in [catalogSearch, filters, list, editorRow, catalogStorageStatus, catalogCount,
+                     catalogTitle, catalogDescription, catalogRoute, fillRow] {
             view.translatesAutoresizingMaskIntoConstraints = false
             view.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
         }
         configureCatalogFilters()
         return content
+    }
+
+    private func updateCatalogStorageStatus(_ message: String? = nil, failed: Bool = false) {
+        if let error = catalogStore.loadError {
+            catalogStorageStatus.stringValue = catalogText("Не удалось прочитать свои точки: ", "Could not load personal locations: ")
+                + error.localizedDescription
+            catalogStorageStatus.textColor = .systemOrange
+        } else {
+            catalogStorageStatus.stringValue = message ?? catalogText(
+                "Свои точки и изменения каталога сохраняются после закрытия приложения.",
+                "Personal locations and catalog changes remain after closing the app.")
+            catalogStorageStatus.textColor = failed ? .systemOrange : .secondaryLabelColor
+        }
+        catalogStorageStatus.toolTip = catalogStore.userFileURL.path
+    }
+
+    private func refreshEditedCatalog(selecting id: String? = nil) {
+        let preferences = presentationPreferences()
+        locationCatalog = catalogStore.locations
+        configuredCatalogFamily = nil
+        configureCatalogFilters()
+        restorePresentation(preferences)
+        if let id, let index = filteredLocations.firstIndex(where: { $0.id == id }) {
+            catalogTable.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        }
+        updateCatalogSelection()
+    }
+
+    @objc private func addCatalogLocation() {
+        guard !state.closing else { return }
+        let position = catalogPosition
+        let mapIndex = catalogMap.indexOfSelectedItem - 2
+        let selectedMap = catalogMaps.indices.contains(mapIndex) ? catalogMaps[mapIndex] : nil
+        let map = position?.mapID ?? selectedMap?.id ?? 0
+        let mapName = availableCatalogLocations.first(where: { $0.mapID == map })?.displayMapName
+            ?? selectedMap?.name ?? String(map)
+        let draft = TeleportLocation(id: TeleportLocation.makeCustomID(),
+            name: catalogText("Новая точка", "New location"), aliases: [],
+            category: catalogText("Свои точки", "Personal locations"), mapID: map, mapName: mapName,
+            x: Double(position?.x ?? 0), y: Double(position?.y ?? 0), z: Double(position?.z ?? 0),
+            description: "", route: nil, sourceURL: nil, clientFamilies: [catalogClientFamily])
+        presentCatalogEditor(draft, isNew: true)
+    }
+
+    @objc private func editCatalogLocation() {
+        guard !state.closing, let location = selectedCatalogLocation else { return }
+        presentCatalogEditor(location, isNew: false)
+    }
+
+    private func presentCatalogEditor(_ original: TeleportLocation, isNew: Bool) {
+        let alert = NSAlert()
+        alert.messageText = isNew ? catalogText("Добавить постоянную точку", "Add a permanent location")
+            : catalogText("Изменить точку", "Edit location")
+        alert.informativeText = catalogText(
+            "XYZ можно ввести вручную. Для новой точки используются последние считанные координаты, если они доступны.",
+            "Enter XYZ manually. New locations use the last read coordinates when available.")
+        alert.addButton(withTitle: catalogText("Сохранить", "Save"))
+        alert.addButton(withTitle: catalogText("Отмена", "Cancel"))
+        alert.addButton(withTitle: catalogText("Перечитать", "Reload"))
+
+        let name = NSTextField(string: original.displayName)
+        let category = NSTextField(string: original.displayCategory)
+        let mapName = NSTextField(string: original.displayMapName)
+        let mapID = NSTextField(string: String(original.mapID))
+        let x = NSTextField(string: localizedCoordinate(original.x))
+        let y = NSTextField(string: localizedCoordinate(original.y))
+        let z = NSTextField(string: localizedCoordinate(original.z))
+        let description = NSTextField(string: original.displayDescription)
+        let clients = NSPopUpButton(frame: .zero, pullsDown: false)
+        clients.addItems(withTitles: ["Forever", "Midnight", catalogText("Оба клиента", "Both clients")])
+        let families = original.clientFamilies ?? ["forever"]
+        clients.selectItem(at: families.contains("forever") && families.contains("midnight") ? 2
+            : families.contains("midnight") ? 1 : 0)
+        let form = NSStackView()
+        form.orientation = .vertical
+        form.alignment = .leading
+        form.spacing = 8
+        form.frame = NSRect(x: 0, y: 0, width: 440, height: 298)
+        let rows: [(String, NSView)] = [
+            (catalogText("Название", "Name"), name),
+            (catalogText("Категория", "Category"), category),
+            (catalogText("Карта", "Map name"), mapName),
+            (catalogText("ID карты", "Map ID"), mapID),
+            ("X", x), ("Y", y), ("Z", z),
+            (catalogText("Описание", "Description"), description),
+            (catalogText("Клиент", "Client"), clients)
+        ]
+        for (title, input) in rows {
+            let caption = label(title, size: 11)
+            caption.translatesAutoresizingMaskIntoConstraints = false
+            caption.widthAnchor.constraint(equalToConstant: 92).isActive = true
+            input.translatesAutoresizingMaskIntoConstraints = false
+            input.widthAnchor.constraint(equalToConstant: 336).isActive = true
+            let item = row([caption, input], spacing: 12)
+            form.addArrangedSubview(item)
+        }
+        for field in [name, category, mapName, mapID, x, y, z, description] {
+            field.font = .systemFont(ofSize: 12)
+        }
+        name.setAccessibilityIdentifier("teleport-editor-name")
+        category.setAccessibilityIdentifier("teleport-editor-category")
+        mapName.setAccessibilityIdentifier("teleport-editor-map-name")
+        mapID.setAccessibilityIdentifier("teleport-editor-map-id")
+        x.setAccessibilityIdentifier("teleport-editor-x")
+        y.setAccessibilityIdentifier("teleport-editor-y")
+        z.setAccessibilityIdentifier("teleport-editor-z")
+        description.setAccessibilityIdentifier("teleport-editor-description")
+        clients.setAccessibilityIdentifier("teleport-editor-clients")
+        alert.accessoryView = form
+        alert.window.initialFirstResponder = name
+
+        while true {
+            let response = alert.runModal()
+            if response == .alertSecondButtonReturn { return }
+            if response == .alertThirdButtonReturn {
+                do {
+                    try catalogStore.reload()
+                    catalogNeedsReload = false
+                    refreshEditedCatalog()
+                    updateCatalogStorageStatus()
+                    alert.informativeText = catalogText(
+                        "Каталог перечитан. Форма сохранена; «Сохранить» применит введённые значения.",
+                        "Catalog reloaded. Your form is unchanged; Save applies the entered values.")
+                } catch {
+                    catalogNeedsReload = true
+                    alert.informativeText = catalogText("Не удалось перечитать каталог: ", "Could not reload catalog: ")
+                        + error.localizedDescription
+                    updateCatalogStorageStatus(alert.informativeText, failed: true)
+                    updateCatalogSelection()
+                }
+                continue
+            }
+            guard response == .alertFirstButtonReturn else { return }
+            let clean: (String) -> String = { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            let coordinate: (NSTextField) -> Double? = {
+                Double(clean($0.stringValue).replacingOccurrences(of: ",", with: "."))
+            }
+            guard let map = UInt32(clean(mapID.stringValue)), map <= 100_000,
+                  let newX = coordinate(x), let newY = coordinate(y), let newZ = coordinate(z),
+                  [newX, newY, newZ].allSatisfy({ $0.isFinite && abs($0) <= TeleportLocation.coordinateLimit }),
+                  !clean(name.stringValue).isEmpty, !clean(category.stringValue).isEmpty,
+                  !clean(mapName.stringValue).isEmpty else {
+                alert.informativeText = catalogText(
+                    "Укажи название, категорию и карту. ID карты: 0–100000; X, Y, Z: конечные числа от −17000 до 17000.",
+                    "Enter a name, category and map. Map ID: 0–100000; X, Y, Z: finite numbers from −17000 to 17000.")
+                continue
+            }
+            var edited = original
+            let newName = clean(name.stringValue)
+            let newDescription = clean(description.stringValue)
+            if AppLanguage.current.usesEnglish {
+                edited.nameEn = newName
+                edited.descriptionEn = newDescription
+                if isNew { edited.name = newName; edited.description = newDescription }
+            } else {
+                edited.name = newName
+                edited.description = newDescription
+                if isNew { edited.nameEn = newName; edited.descriptionEn = newDescription }
+            }
+            // Categories are stable grouping keys, and the map label must follow
+            // a manually changed map ID in either interface language.
+            if isNew || clean(category.stringValue) != original.displayCategory {
+                edited.category = clean(category.stringValue)
+                edited.categoryEn = edited.category
+            }
+            if isNew || clean(mapName.stringValue) != original.displayMapName {
+                edited.mapName = clean(mapName.stringValue)
+                edited.mapNameEn = edited.mapName
+            }
+            edited.mapID = map
+            edited.x = newX; edited.y = newY; edited.z = newZ
+            edited.clientFamilies = clients.indexOfSelectedItem == 2 ? ["forever", "midnight"]
+                : [clients.indexOfSelectedItem == 1 ? "midnight" : "forever"]
+            do {
+                try catalogStore.upsert(edited)
+                catalogNeedsReload = false
+                refreshEditedCatalog(selecting: edited.id)
+                let hidden = !filteredLocations.contains(where: { $0.id == edited.id })
+                updateCatalogStorageStatus(hidden
+                    ? catalogText("Точка сохранена. Текущие фильтры скрывают её в списке.",
+                                  "Location saved. The current filters hide it from this list.")
+                    : catalogText("Точка сохранена в постоянном каталоге.", "Location saved to the permanent catalog."))
+                return
+            } catch {
+                catalogNeedsReload = true
+                updateCatalogStorageStatus(catalogText("Не удалось сохранить точку: ", "Could not save location: ")
+                    + error.localizedDescription, failed: true)
+                updateCatalogSelection()
+                alert.informativeText = catalogText("Не удалось сохранить. Введённые данные сохранены в форме. ",
+                    "Could not save. Your entered values remain in this form. ") + error.localizedDescription
+            }
+        }
+    }
+
+    @objc private func deleteCatalogLocation() {
+        guard !state.closing, let location = selectedCatalogLocation else { return }
+        let alert = NSAlert()
+        alert.messageText = catalogText("Удалить точку?", "Delete location?")
+        alert.informativeText = location.displayName + "\n" + catalogText(
+            "Удаление можно отменить кнопкой «Вернуть».", "Use Undo delete to restore it afterwards.")
+        alert.addButton(withTitle: catalogText("Удалить", "Delete"))
+        alert.addButton(withTitle: catalogText("Отмена", "Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do {
+            try catalogStore.remove(id: location.id)
+            lastRemovedLocation = location
+            catalogNeedsReload = false
+            refreshEditedCatalog()
+            updateCatalogStorageStatus(catalogText("Точка удалена. «Вернуть» отменит последнее удаление.",
+                                                   "Location deleted. Undo delete restores the last deletion."))
+        } catch {
+            catalogNeedsReload = true
+            updateCatalogStorageStatus(catalogText("Не удалось удалить точку: ", "Could not delete location: ")
+                + error.localizedDescription, failed: true)
+            updateCatalogSelection()
+        }
+    }
+
+    @objc private func resetCatalogLocation() {
+        guard !state.closing else { return }
+        do {
+            var selectedID: String?
+            if catalogNeedsReload || catalogStore.loadError != nil {
+                try catalogStore.reload()
+                catalogNeedsReload = false
+            } else if let removed = lastRemovedLocation {
+                try catalogStore.upsert(removed)
+                selectedID = removed.id
+                lastRemovedLocation = nil
+            } else if let location = selectedCatalogLocation,
+                      catalogStore.isModified(id: location.id), !catalogStore.isCustom(id: location.id) {
+                try catalogStore.reset(id: location.id)
+                selectedID = location.id
+            } else { return }
+            refreshEditedCatalog(selecting: selectedID)
+            updateCatalogStorageStatus(catalogText("Каталог обновлён.", "Catalog updated."))
+        } catch {
+            catalogNeedsReload = true
+            updateCatalogStorageStatus(catalogText("Не удалось обновить каталог: ", "Could not update catalog: ")
+                + error.localizedDescription, failed: true)
+            updateCatalogSelection()
+        }
     }
 
     private var catalogPosition: HWPosition? {
@@ -1166,6 +1362,20 @@ private final class SpeedWindowController: NSWindowController, NSWindowDelegate,
 
     private func updateCatalogSelection() {
         let canBrowse = catalogAvailableForClient && !state.closing
+        let canEdit = !state.closing && !state.busy
+        let selected = selectedCatalogLocation
+        catalogAddButton.isEnabled = canEdit
+        catalogEditButton.isEnabled = canEdit && selected != nil
+        catalogDeleteButton.isEnabled = canEdit && selected != nil
+        let needsReload = catalogNeedsReload || catalogStore.loadError != nil
+        catalogResetButton.title = needsReload ? catalogText("Перечитать", "Reload")
+            : lastRemovedLocation != nil ? catalogText("Вернуть", "Undo delete")
+            : catalogText("Сбросить", "Reset")
+        catalogResetButton.toolTip = needsReload ? catalogText("Перечитать сохранённый каталог", "Reload the saved catalog")
+            : lastRemovedLocation.map { catalogText("Вернуть: ", "Restore: ") + $0.displayName }
+                ?? catalogText("Вернуть исходную точку из приложения", "Restore the bundled location")
+        catalogResetButton.isEnabled = canEdit && (needsReload || lastRemovedLocation != nil
+            || selected.map { catalogStore.isModified(id: $0.id) && !catalogStore.isCustom(id: $0.id) } == true)
         catalogSearch.isEnabled = canBrowse
         catalogCategory.isEnabled = canBrowse
         catalogMap.isEnabled = canBrowse

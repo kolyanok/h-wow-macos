@@ -15,3 +15,8 @@ swiftc -swift-version 5 -module-cache-path "$BUILD_DIR/swift-cache" \
   "$SOURCE_DIR/Localization.swift" "$SOURCE_DIR/../tests/LocalizationTests.swift" \
   -o "$BUILD_DIR/localization-tests"
 "$BUILD_DIR/localization-tests"
+
+swiftc -swift-version 5 -module-cache-path "$BUILD_DIR/swift-cache" \
+  "$SOURCE_DIR/Localization.swift" "$SOURCE_DIR/TeleportCatalog.swift" \
+  "$SOURCE_DIR/../tests/TeleportCatalogTests.swift" -o "$BUILD_DIR/catalog-tests"
+"$BUILD_DIR/catalog-tests" "$SOURCE_DIR/../resources/TeleportLocations.json"

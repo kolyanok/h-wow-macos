@@ -7,8 +7,19 @@ enum AppLanguage: String, CaseIterable {
 
     static let preferenceKey = "HWoW.AppLanguage"
     private static let stateLock = NSLock()
+#if os(Windows)
+    // Keep the Windows preference path in Win32. Foundation CFPreferences
+    // assumes GetAllUsersProfileDirectoryW succeeds; Wine can fail that query
+    // and trigger an invalid UTF-16 length during UserDefaults initialization.
+    private static var selected: AppLanguage = {
+        let stored = hw_preferences_language()
+        return resolve(preference: stored == 1 ? "en" : stored == 2 ? "ru" : nil,
+                       preferredLanguages: [hw_preferences_system_russian() != 0 ? "ru" : "en"])
+    }()
+#else
     private static var selected = resolve(preference: UserDefaults.standard.string(forKey: preferenceKey),
                                           preferredLanguages: Locale.preferredLanguages)
+#endif
 
     static var current: AppLanguage {
         stateLock.lock()
@@ -21,12 +32,26 @@ enum AppLanguage: String, CaseIterable {
         return preferredLanguages.first?.lowercased().hasPrefix("ru") == true ? .ru : .en
     }
 
+#if os(Windows)
+    static func select(_ language: AppLanguage, defaults: UserDefaults? = nil) {
+        stateLock.lock()
+        selected = language
+        stateLock.unlock()
+        if let defaults {
+            // An explicit isolated suite remains available to the tests.
+            defaults.set(language.rawValue, forKey: preferenceKey)
+        } else {
+            hw_preferences_set_language(language == .en ? 1 : 2)
+        }
+    }
+#else
     static func select(_ language: AppLanguage, defaults: UserDefaults = .standard) {
         stateLock.lock()
         selected = language
         stateLock.unlock()
         defaults.set(language.rawValue, forKey: preferenceKey)
     }
+#endif
 
     var usesEnglish: Bool { self == .en }
     var numberLocale: Locale { Locale(identifier: self == .ru ? "ru_RU" : "en_US_POSIX") }
