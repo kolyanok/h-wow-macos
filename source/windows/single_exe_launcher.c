@@ -299,7 +299,12 @@ static int fail(const wchar_t *message) {
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int show) {
     (void)instance; (void)previous; (void)show;
-    unattended = wcsstr(arguments, L"--smoke-") != NULL || !wcscmp(arguments, L"--bootstrap-verify");
+    int argument_count = 0;
+    wchar_t **argument_values = CommandLineToArgvW(GetCommandLineW(), &argument_count);
+    BOOL verify_only = argument_values && argument_count == 2
+        && !wcscmp(argument_values[1], L"--bootstrap-verify");
+    unattended = wcsstr(arguments, L"--smoke-") != NULL || verify_only;
+    if (argument_values) LocalFree(argument_values);
     wchar_t *local = NULL;
     wchar_t *base = (wchar_t *)calloc(PATH_CAP, sizeof(wchar_t));
     wchar_t *runtime = (wchar_t *)calloc(PATH_CAP, sizeof(wchar_t));
@@ -334,7 +339,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
     ReleaseMutex(mutex);
     CloseHandle(mutex);
     if (!ready || !append_path(executable, cache, L"HWoW.exe")) return fail(L"Could not extract or verify the embedded H-WoW runtime. Check free disk space and cache permissions.");
-    if (!wcscmp(arguments, L"--bootstrap-verify")) {
+    if (verify_only) {
         free(base); free(runtime); free(cache); free(part); free(executable);
         return 0;
     }

@@ -42,6 +42,12 @@ try {
     Verify-Cache
     Write-Host 'Single EXE concurrent cold extraction and hash verification: passed'
 
+    # CMD redirection and quoted invocations may preserve trailing spaces in
+    # wWinMain's raw arguments. Detect the verifier by parsed argument token.
+    $Process = Start-Process -FilePath $Single -ArgumentList '"--bootstrap-verify"   ' -WorkingDirectory $TestRoot -PassThru
+    Wait-Checked $Process 'quoted bootstrap token with trailing whitespace'
+    Write-Host 'Single EXE quoted/trailing-whitespace bootstrap argument: passed'
+
     # An otherwise-correct cache must still reject an extra DLL sidecar.
     'unexpected DLL fixture' | Set-Content (Join-Path $Cache 'unexpected.dll')
     $Process = Start-Process -FilePath $Single -ArgumentList '--bootstrap-verify' -WorkingDirectory $TestRoot -PassThru

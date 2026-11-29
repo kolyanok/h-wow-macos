@@ -99,6 +99,22 @@ struct TeleportCatalogTests {
         expect(blocked.locations == [builtin] && !blocked.isModified(id: custom.id), "failed save is transactional")
         expect(try Data(contentsOf: blockedParent) == marker, "save failure preserves existing file")
 
+        // Exercise the bounded Windows reader on every platform, including a
+        // multibyte JSON file and both sides of the exact byte-size boundary.
+        let boundedFile = root.appendingPathComponent("bounded.json")
+        let smallBytes = try JSONEncoder().encode(TeleportCatalog(locations: [custom]))
+        try smallBytes.write(to: boundedFile)
+        expect(try TeleportCatalogStore.readBoundedFile(at: boundedFile) == smallBytes,
+               "bounded reader preserves complete Unicode JSON bytes")
+        let boundaryBytes = Data(repeating: 32, count: TeleportCatalogStore.maximumFileBytes)
+        try boundaryBytes.write(to: boundedFile)
+        expect(try TeleportCatalogStore.readBoundedFile(at: boundedFile) == boundaryBytes,
+               "bounded reader accepts the exact size limit")
+        var oversizedBytes = boundaryBytes; oversizedBytes.append(32)
+        try oversizedBytes.write(to: boundedFile)
+        expectFailure("bounded reader refuses oversized data") { _ = try TeleportCatalogStore.readBoundedFile(at: boundedFile) }
+        expect(try Data(contentsOf: boundedFile) == oversizedBytes, "bounded reader never modifies an oversized file")
+
         for mutation: (inout TeleportLocation) -> Void in [
             { $0.x = .nan }, { $0.y = .infinity }, { $0.z = 17_000.01 },
             { $0.mapID = 100_001 }, { $0.name = " \n\t" }, { $0.category = "" }, { $0.mapName = "" }

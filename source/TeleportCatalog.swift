@@ -293,11 +293,30 @@ final class TeleportCatalogStore {
 
     private func readDiskData() throws -> Data? {
         guard FileManager.default.fileExists(atPath: userFileURL.path) else { return nil }
+#if os(Windows)
+        // attributesOfItem asks Foundation to classify executable types through
+        // SaferiIsExecutableFileType, which Wine does not implement. Bound the
+        // actual read instead; no attribute/classification API is necessary.
+        return try Self.readBoundedFile(at: userFileURL)
+#else
         let attributes = try FileManager.default.attributesOfItem(atPath: userFileURL.path)
         if let size = attributes[.size] as? NSNumber, size.intValue > Self.maximumFileBytes { throw TeleportCatalogError.fileTooLarge }
         let data = try Data(contentsOf: userFileURL)
         guard data.count <= Self.maximumFileBytes else { throw TeleportCatalogError.fileTooLarge }
         return data
+#endif
+    }
+
+    static func readBoundedFile(at url: URL) throws -> Data {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        var data = Data()
+        while data.count <= maximumFileBytes {
+            let remaining = maximumFileBytes + 1 - data.count
+            guard let part = try file.read(upToCount: min(64 * 1024, remaining)), !part.isEmpty else { return data }
+            data.append(part)
+        }
+        throw TeleportCatalogError.fileTooLarge
     }
 
     private func persist(_ next: TeleportCatalogOverlay) throws {
