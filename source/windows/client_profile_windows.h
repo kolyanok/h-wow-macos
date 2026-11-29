@@ -35,12 +35,14 @@ typedef struct HWWindowsClientProfile {
      * a current world GUID, generation-checked manager handle and cache cross-
      * check; none of its current pointers or GUID values are stored here. */
     uint32_t player_root_rva;
-    /* FOREVER_70888: player_root_rva is the .data slot of the vector's first record,
-     * player_root_end_rva the slot of its end pointer; element_size bytes per record, the object
-     * pointer at element_object_offset. Both slots are re-read and compared before use. */
+    /* FOREVER_70888: player_root_rva is the .data slot pointing at a pool of element_size-byte
+     * {tag, Object*} records; the record whose object carries the active GUID is the player.
+     * scan_records records are examined. player_root_end_rva, when set, is an optional bound that
+     * only widens the scan (it is ignored unless it is a plausible multiple of element_size). */
     uint32_t player_root_end_rva;
     uint32_t element_size;
     uint32_t element_object_offset;
+    uint32_t scan_records;
     uint32_t player_path[6];
     uint32_t player_path_depth;
     uint32_t movement_offset;
@@ -104,7 +106,9 @@ static const HWWindowsClientProfile hw_windows_midnight_68974 = {
  * Midnight Windows profile confirms that these member offsets are shared across platforms);
  * the .data roots and the movement vtable were read from the live Win64 process:
  *   .data 0x6c34978 -> World (+0x10 active GUID, +0x20 map; the client writes it at 0x2616f5)
- *   .data 0x4cce5f8 -> vector begin, 0x4cce600 -> vector end; records {u64, Object*} of 16 bytes
+ *   .data 0x4cce5f8 -> pool of 16-byte {tag, Object*} records; the active player is record 0 in
+ *   every observed session, further records belong to other players/free slots. 0x4cce600 points
+ *   inside the same pool (an allocation cursor), so it is only an optional scan bound.
  *   movement vtable = image + 0x40961e0; player vtable = image + 0x40e64f8
  * Speed row at +0x238 (run +0x23c, flight +0x250), flags at +0x190, position +0x20, transport +0x10.
  * Teleport guards use the ARM64 profile's position-input and position-forbidden bits. */
@@ -123,7 +127,7 @@ static const HWWindowsClientProfile hw_windows_forever_70888 = {
     .root_kind = HW_WINDOWS_ROOT_FOREVER_70888,
     .world_context_rva = 0x6c34978, .map_rva_or_offset = 0x20,
     .player_root_rva = 0x4cce5f8, .player_root_end_rva = 0x4cce600,
-    .element_size = 16, .element_object_offset = 8,
+    .element_size = 16, .element_object_offset = 8, .scan_records = 64,
     .movement_offset = 0xa8, .movement_is_inline = false, .movement_alias_offset = 0xe0,
     .movement_vtable_rva = 0x40961e0,
     .guid_offset = 0x10,

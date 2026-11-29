@@ -65,6 +65,7 @@ static void profile_and_bounds(void) {
     assert(hw_windows_forever_70888.world_context_rva == 0x6c34978 && hw_windows_forever_70888.map_rva_or_offset == 0x20);
     assert(hw_windows_forever_70888.player_root_rva == 0x4cce5f8 && hw_windows_forever_70888.player_root_end_rva == 0x4cce600);
     assert(hw_windows_forever_70888.element_size == 16 && hw_windows_forever_70888.element_object_offset == 8);
+    assert(hw_windows_forever_70888.scan_records == 64);
     assert(hw_windows_forever_70888.guid_offset == 0x10 && hw_windows_forever_70888.movement_offset == 0xa8
            && !hw_windows_forever_70888.movement_is_inline && hw_windows_forever_70888.movement_alias_offset == 0xe0);
     assert(hw_windows_forever_70888.movement_vtable_rva == 0x40961e0);
@@ -317,7 +318,7 @@ typedef struct {
     unsigned char descriptor[128], layout[0x500], player[256], movement[0x400], key[32];
     unsigned char context_replacement[64], manager_replacement[128];
     unsigned char rows[96], row_columns[64];
-    unsigned char forever_globals[16], records[32], decoy[0x20];
+    unsigned char forever_globals[16], records[64 * 16], decoy[0x20];
     uintptr_t mutate_address;
     unsigned mutate_visit, visits;
     unsigned char *mutate_bytes;
@@ -464,8 +465,8 @@ static void forever_fixture(HWRawFixture *f) {
     f->memory.raw_mode = f->memory.alive = true;
     f->memory.identity = 78;
     raw_u64(f->globals, 0, RAW_CONTEXT);                      /* .data world slot -> World object */
-    raw_u64(f->forever_globals, 0, RAW_RECORDS);              /* vector begin */
-    raw_u64(f->forever_globals, 8, RAW_RECORDS + 32);         /* vector end: two records */
+    raw_u64(f->forever_globals, 0, RAW_RECORDS);              /* pool pointer */
+    raw_u64(f->forever_globals, 8, RAW_RECORDS + 32);         /* allocation cursor inside the pool (optional bound) */
     raw_u64(f->context, 0x10, RAW_GUID_LOW);
     raw_u64(f->context, 0x18, RAW_GUID_HIGH);
     raw_u32(f->context, 0x20, 1);
@@ -473,6 +474,8 @@ static void forever_fixture(HWRawFixture *f) {
     raw_u64(f->records, 8, RAW_DECOY);                        /* decoy object, different GUID */
     raw_u64(f->records, 16, UINT64_C(0x22));
     raw_u64(f->records, 24, RAW_PLAYER);                      /* the player */
+    raw_u64(f->records, 48, RAW_DECOY);                      /* a later record: foreign object */
+    raw_u64(f->records, 64, RAW_RECORDS + 0x80);              /* a free slot: pool pointer in the object word */
     raw_u64(f->decoy, 0x10, RAW_GUID_LOW ^ UINT64_C(0x55));
     raw_u64(f->decoy, 0x18, RAW_GUID_HIGH);
     raw_u64(f->player, 0x10, RAW_GUID_LOW);
@@ -523,8 +526,10 @@ static void forever_resolver_core(void) {
     hw_engine_destroy(f.engine);
 
     forever_fixture(&f);
+    raw_u64(f.records, 8, RAW_DECOY);
     raw_u64(f.records, 24, RAW_DECOY);
-    raw_must_reject(&f); /* No record carries the active GUID: the decoy is never accepted. */
+    raw_u64(f.records, 48, RAW_DECOY);
+    raw_must_reject(&f); /* No record carries the active GUID: decoys are never accepted. */
     forever_fixture(&f);
     raw_u32(f.context, 0x20, 100001);
     raw_must_reject(&f); /* Map outside the client's range. */
@@ -532,11 +537,12 @@ static void forever_resolver_core(void) {
     raw_u64(f.context, 0x18, RAW_GUID_HIGH ^ (UINT64_C(5) << 58));
     raw_must_reject(&f); /* Not a player-type GUID. */
     forever_fixture(&f);
-    raw_u64(f.forever_globals, 8, RAW_RECORDS);
-    raw_must_reject(&f); /* Empty vector. */
-    forever_fixture(&f);
     raw_u64(f.forever_globals, 8, RAW_RECORDS + 12);
-    raw_must_reject(&f); /* End not aligned to the record size. */
+    assert(hw_engine_discover(f.engine, NULL, NULL) && hw_engine_is_ready(f.engine));  /* An unaligned cursor is ignored. */
+    hw_engine_destroy(f.engine);
+    forever_fixture(&f);
+    f.memory.regions[3].size = 16;                            /* only the first record of the pool is readable */
+    raw_must_reject(&f); /* The pool window must be readable as a whole. */
     forever_fixture(&f);
     raw_u64(f.player, 0xe0, RAW_MOVEMENT + 8);
     raw_must_reject(&f); /* Movement alias mismatch. */

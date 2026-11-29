@@ -388,7 +388,7 @@ static bool forever_root(HWEngine *e, HWSnapshot *s) {
     uintptr_t world = 0, begin = 0, end = 0;
     if (!read_relative(e, e->image_base, p->world_context_rva, 8, &world)) return fail_stage(e, "world-slot");
     if (!read_relative(e, e->image_base, p->player_root_rva, 8, &begin)) return fail_stage(e, "begin-slot");
-    if (!read_relative(e, e->image_base, p->player_root_end_rva, 8, &end)) return fail_stage(e, "end-slot");
+    if (p->player_root_end_rva && !read_relative(e, e->image_base, p->player_root_end_rva, 8, &end)) end = 0;
     if (world < UINT64_C(0x10000) || world >= UINT64_C(0x0000800000000000)) return fail_stage(e, "world-range");
     if (!read_relative(e, world, p->guid_offset, sizeof(s->guid), s->guid)) return fail_stage(e, "world-guid-read");
     if (!s->guid[0] && !s->guid[1]) return fail_stage(e, "world-guid-zero");
@@ -396,24 +396,23 @@ static bool forever_root(HWEngine *e, HWSnapshot *s) {
     if (!read_relative(e, world, p->map_rva_or_offset, sizeof(s->map), &s->map)) return fail_stage(e, "map-read");
     if (s->map > 100000) return fail_stage(e, "map-range");
     if (begin < UINT64_C(0x10000) || begin >= UINT64_C(0x0000800000000000)) return fail_stage(e, "begin-range");
-    if (end < begin) return fail_stage(e, "end-before-begin");
     if (p->element_size < 8 || p->element_size > 0x1000 || p->element_object_offset >= p->element_size
-        || p->element_object_offset > p->element_size - 8) return fail_stage(e, "element-layout");
-    uint64_t bytes = end - begin;
-    if (bytes % p->element_size) return fail_stage(e, "vector-unaligned");
-    if (bytes > 1024u * p->element_size) return fail_stage(e, "vector-too-large");
-    /* The vector changes as players come into and leave view; read it in one call and look for
-     * the record whose object carries the world's GUID. Garbage or freed records simply skip. */
+        || p->element_object_offset > p->element_size - 8 || !p->scan_records || p->scan_records > 1024) return fail_stage(e, "element-layout");
+    /* The pool changes as players come into and leave view and its second slot is an allocation
+     * cursor, not an end: scan a fixed window of records (widened by a plausible bound) in one
+     * call and take the record whose object carries the world's GUID. Free or foreign records,
+     * whose object word is a pool pointer or zero, simply skip. */
+    uint64_t bytes = (uint64_t)p->scan_records * p->element_size;
+    if (p->player_root_end_rva && end > begin && end - begin <= 1024u * p->element_size
+        && !((end - begin) % p->element_size) && end - begin > bytes) bytes = end - begin;
     unsigned char buffer[64 * 1024];
-    if (bytes <= sizeof buffer) {
-        if (bytes && !read_exact(e, begin, (size_t)bytes, buffer)) return fail_stage(e, "vector-read");
-    }
+    if (bytes > sizeof buffer) bytes = sizeof buffer;
+    if (!read_exact(e, begin, (size_t)bytes, buffer)) return fail_stage(e, "pool-read");
     s->world_context = world;
     for (uint64_t offset = 0; offset < bytes; offset += p->element_size) {
         uintptr_t object = 0;
         uint64_t guid[2] = {0};
-        if (bytes <= sizeof buffer) memcpy(&object, buffer + offset + p->element_object_offset, sizeof(object));
-        else if (!read_relative(e, begin + (uint32_t)offset, p->element_object_offset, sizeof(object), &object)) continue;
+        memcpy(&object, buffer + offset + p->element_object_offset, sizeof(object));
         if (object < UINT64_C(0x10000) || object >= UINT64_C(0x0000800000000000)) continue;
         if (!read_relative(e, object, p->guid_offset, sizeof(guid), guid) || memcmp(guid, s->guid, sizeof(guid))) continue;
         s->player = object;
@@ -442,16 +441,18 @@ void hw_engine_debug_text(HWEngine *e, char *out, size_t capacity) {
     n += (size_t)snprintf(out + n, capacity - n, "world=0x%llx guid=%016llx%016llx map=%u begin=0x%llx end=0x%llx\n",
                           (unsigned long long)world, (unsigned long long)guid[1], (unsigned long long)guid[0], map,
                           (unsigned long long)begin, (unsigned long long)end);
-    if (begin >= UINT64_C(0x10000) && end >= begin && end - begin <= 4096u * p->element_size) {
+    if (begin >= UINT64_C(0x10000) && begin < UINT64_C(0x0000800000000000)) {
         unsigned char buffer[64 * 1024];
-        uint64_t bytes = end - begin;
-        if (bytes && bytes <= sizeof buffer && read_exact(e, begin, (size_t)bytes, buffer)) {
+        uint64_t bytes = (uint64_t)p->scan_records * p->element_size;
+        if (bytes > sizeof buffer) bytes = sizeof buffer;
+        if (read_exact(e, begin, (size_t)bytes, buffer)) {
             int shown = 0;
             for (uint64_t offset = 0; offset < bytes && shown < 24 && n < capacity; offset += p->element_size, ++shown) {
                 uintptr_t object = 0; uint64_t og[2] = {0}; int ok = 0;
                 memcpy(&object, buffer + offset + p->element_object_offset, sizeof(object));
                 if (object >= UINT64_C(0x10000) && object < UINT64_C(0x0000800000000000))
                     ok = read_relative(e, object, p->guid_offset, sizeof(og), og) && !memcmp(og, guid, sizeof(og));
+                if (object || shown < 6)
                 n += (size_t)snprintf(out + n, capacity - n, "  rec[%llu] tag=0x%llx object=0x%llx %s\n", (unsigned long long)(offset / p->element_size),
                                       (unsigned long long)*(uint64_t *)(buffer + offset), (unsigned long long)object, ok ? "<== PLAYER" : "");
             }
