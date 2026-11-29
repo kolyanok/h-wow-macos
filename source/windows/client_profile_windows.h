@@ -56,6 +56,13 @@ typedef struct HWWindowsClientProfile {
     uint32_t transport_size;
     uint32_t path_flags_offset;
     uint32_t path_active_mask;
+    /* Landing guards for clearing a flight permission while the flying bit is set. A profile that
+     * models them (Forever) requires the ground bit set, the input bits clear, a busy word clear
+     * and three idle words with their sign bit clear; a profile without them (Midnight) only waits
+     * for the flying bit to clear. Offsets are relative to the movement object, 0 disables a check. */
+    uint32_t landing_ground_mask, landing_input_mask;
+    uint32_t landing_busy_offset, landing_busy_mask;
+    uint32_t landing_pitch_offset, landing_pitch_snapshot_offset, landing_cached_speed_offset;
     uint32_t moving_mask;
     uint32_t airborne_mask;
     uint32_t can_fly_mask;
@@ -109,7 +116,9 @@ static const HWWindowsClientProfile hw_windows_forever_70888 = {
     .read_layout_verified = true,
     .speed_verified = HW_WINDOWS_EXPERIMENTAL_CAPABILITY,
     .teleport_verified = HW_WINDOWS_EXPERIMENTAL_CAPABILITY,
-    .flight_verified = false,
+    /* Flight: the ARM64 70888 profile's verified permission byte (flags +2 bit 7 = bit 23) and
+     * flying bit (bit 24), with its ground/input/busy/idle landing guards. Experimental only. */
+    .flight_verified = HW_WINDOWS_EXPERIMENTAL_CAPABILITY,
     .read_speed_values = true,
     .root_kind = HW_WINDOWS_ROOT_FOREVER_70888,
     .world_context_rva = 0x6c34978, .map_rva_or_offset = 0x20,
@@ -122,7 +131,11 @@ static const HWWindowsClientProfile hw_windows_forever_70888 = {
     .flags_offset = 0x190, .transport_offset = 0x10, .transport_size = 16,
     /* ARM64 70888: positionInputMask = 0xff | bit21 | bit22, positionForbiddenMask = bit11 | bit12.
      * Teleport requires all of them clear; the spline-active bit is not modelled here (mask 0). */
-    .moving_mask = UINT32_C(0xc018ff), .airborne_mask = 0, .can_fly_mask = 0,
+    .moving_mask = UINT32_C(0xc018ff),
+    .can_fly_mask = UINT32_C(1) << 23, .airborne_mask = UINT32_C(1) << 24,
+    .landing_ground_mask = UINT32_C(1) << 31, .landing_input_mask = UINT32_C(0xc000c0),
+    .landing_busy_offset = 0x378, .landing_busy_mask = UINT32_C(0x200000),
+    .landing_pitch_offset = 0x34, .landing_pitch_snapshot_offset = 0x1a8, .landing_cached_speed_offset = 0x234,
     .path_active_mask = 0
 };
 

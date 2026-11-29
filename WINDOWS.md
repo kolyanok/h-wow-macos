@@ -8,7 +8,7 @@ The initial target is Firestorm Midnight **12.0.7.68974**, PE32+ AMD64, executab
 
 `8cbbbe902617cb75ecd51b8dbe05bfdd029a586dfa9cf66aeb5704b55588151e`
 
-**The branch CI artifact is an experimental test build with speedhack and teleport enabled for manual testing. The user reports that the test build works in their manual test; live writes have not been independently validated. Flyhack and wall climb remain disabled.** This is a branch artifact, not a public release.
+**The branch CI artifact is an experimental test build with speedhack and teleport enabled for manual testing. The user reports that the test build works in their manual test; live writes have not been independently validated. For Midnight, flyhack and wall climb remain disabled; for Forever, flight is also compiled in by the experimental build (see below).** This is a branch artifact, not a public release.
 
 The player, movement, map and speed-value fields for this exact executable were independently checked at two live positions, including a walk of approximately 36.9 metres. The production engine passed live read-only checks. No macOS offsets are substituted.
 
@@ -35,7 +35,9 @@ The executable is the realm's official Win64 product file (install manifest veri
 - `.data 0x6c34978` → the world context; the active player GUID is at +0x10 (the client stores it there on login) and the map at +0x20.
 - `.data 0x4cce5f8` / `0x4cce600` → the begin and end of a vector of 16-byte `{tag, Object*}` records. The record whose object carries the world's active GUID is the player; a record with another GUID is skipped. Both slots, the world pointer, the GUID and the map are re-read and compared on every snapshot.
 
-The client's handle pool (`.data 0x4728be0`) resolves unit tokens to GUIDs, not to object pointers, and is not used. Speed and teleport are compiled only by `-ExperimentalWrites`, exactly as for Midnight; fly and wall climb remain disabled. Teleport guards use the ARM64 profile's position-input and position-forbidden flag bits (`0xc018ff`); the spline-active bit is not modelled (mask 0), as for Midnight.
+The client's handle pool (`.data 0x4728be0`) resolves unit tokens to GUIDs, not to object pointers, and is not used. Speed, teleport and flight are compiled only by `-ExperimentalWrites`; wall climb remains disabled. Teleport guards use the ARM64 profile's position-input and position-forbidden flag bits (`0xc018ff`); the spline-active bit is not modelled (mask 0), as for Midnight.
+
+**Flight (Forever only, experimental).** The Windows engine now follows the ARM64 70888 flight model: enabling writes only the permission byte at movement `+0x192` (bit 23, read-modify-write of that single byte from the verified snapshot, then readback); the flying bit is bit 24. Enabling is refused while the game already reports flying. Clearing the permission waits while the character is airborne unless the ARM64 profile's landing guards hold: ground bit 31 set, flight-stop input bits (`0xc000c0`) clear, the busy word at `+0x378` (`0x200000`) clear and the pitch, pitch-snapshot and cached-speed words (`+0x34`, `+0x1a8`, `+0x234`) without their sign bit; then the flying byte (`+0x193`) and the permission byte are cleared in that order. A permission revoked by the game is reported as withdrawn without any write. The fixture test covers each guard and the byte-level writes; live flight on the Windows client has not been validated yet.
 
 **Status of this profile:** the root and the field reads were confirmed live in one session (player, movement, GUID, map 1, coordinates and the baseline speed row); the engine's fixture test covers the decoy, GUID-type, map-range, vector-bounds, alias, vtable and slot-stability rejections. A relogin/zone-change confirmation and live writes have not been performed yet.
 

@@ -71,8 +71,15 @@ static void profile_and_bounds(void) {
     assert(hw_windows_forever_70888.position_offset == 0x20 && hw_windows_forever_70888.run_speed_offset == 0x23c
            && hw_windows_forever_70888.flight_speed_offset == 0x250 && hw_windows_forever_70888.flags_offset == 0x190);
     assert(hw_windows_forever_70888.transport_offset == 0x10 && hw_windows_forever_70888.transport_size == 16);
-    assert(hw_windows_forever_70888.moving_mask == UINT32_C(0xc018ff) && !hw_windows_forever_70888.airborne_mask
-           && !hw_windows_forever_70888.can_fly_mask && !hw_windows_forever_70888.path_active_mask);
+    assert(hw_windows_forever_70888.moving_mask == UINT32_C(0xc018ff) && !hw_windows_forever_70888.path_active_mask);
+    /* Flight mirrors the ARM64 70888 profile: permission bit 23, flying bit 24, landing guards. */
+    assert(hw_windows_forever_70888.flight_verified == hw_windows_forever_70888.speed_verified);
+    assert(hw_windows_forever_70888.can_fly_mask == (UINT32_C(1) << 23) && hw_windows_forever_70888.airborne_mask == (UINT32_C(1) << 24));
+    assert(hw_windows_forever_70888.landing_ground_mask == (UINT32_C(1) << 31) && hw_windows_forever_70888.landing_input_mask == UINT32_C(0xc000c0));
+    assert(hw_windows_forever_70888.landing_busy_offset == 0x378 && hw_windows_forever_70888.landing_busy_mask == UINT32_C(0x200000));
+    assert(hw_windows_forever_70888.landing_pitch_offset == 0x34 && hw_windows_forever_70888.landing_pitch_snapshot_offset == 0x1a8
+           && hw_windows_forever_70888.landing_cached_speed_offset == 0x234);
+    assert(!hw_windows_midnight_68974.can_fly_mask && !hw_windows_midnight_68974.landing_ground_mask);
     assert(hw_windows_forever_70888.image_size == UINT32_C(0x730d000)
            && hw_windows_forever_70888.preferred_image_base == UINT64_C(0x140000000));
     assert(hw_windows_midnight_68974.image_size != hw_windows_forever_70888.image_size);
@@ -307,7 +314,7 @@ typedef struct {
     HWEngine *engine;
     unsigned char globals[16], encoded[8], key_pointer[8], pool_global[8];
     unsigned char context[64], manager[128], entries[128], pool[16], slots[64];
-    unsigned char descriptor[128], layout[0x500], player[256], movement[0x300], key[32];
+    unsigned char descriptor[128], layout[0x500], player[256], movement[0x400], key[32];
     unsigned char context_replacement[64], manager_replacement[128];
     unsigned char rows[96], row_columns[64];
     unsigned char forever_globals[16], records[32], decoy[0x20];
@@ -544,6 +551,88 @@ static void forever_resolver_core(void) {
     f.mutate_value = RAW_CONTEXT + 0x100;
     f.memory.before_read = raw_before_read;
     raw_must_reject(&f);
+}
+
+/* Forever flight on the raw fixture: byte writes at flags +2 (bit 23) and +3 (bit 24), landing guards. */
+static uint32_t movement_u32(const HWRawFixture *f, size_t offset) { uint32_t v; memcpy(&v, f->movement + offset, 4); return v; }
+static void forever_flight_core(void) {
+    HWRawFixture f;
+    forever_fixture(&f);
+    f.profile.flight_verified = true;
+    f.engine->profile = &f.profile;
+    assert(hw_engine_discover(f.engine, NULL, NULL));
+    assert(hw_engine_is_fly_ready(f.engine) && !hw_engine_is_fly_active(f.engine) && !hw_engine_is_fly_airborne(f.engine));
+    raw_u32(f.movement, 0x190, UINT32_C(0x80000000));            /* grounded, no permission, not flying */
+    assert(hw_engine_set_fly(f.engine, 1));
+    assert(hw_engine_is_fly_active(f.engine));
+    assert(movement_u32(&f, 0x190) == UINT32_C(0x80800000));       /* only byte +2 bit 7 changed */
+    assert(f.movement[0x190] == 0 && f.movement[0x191] == 0 && f.movement[0x193] == 0);
+    unsigned writes = f.memory.writes;
+
+    /* Airborne with input held: clearing must wait and write nothing. */
+    raw_u32(f.movement, 0x190, UINT32_C(0x81800000) | UINT32_C(0xc000c0));
+    assert(!hw_engine_set_fly(f.engine, 0));
+    assert(hw_engine_has_fly_pending_restore(f.engine) && f.memory.writes == writes);
+    assert(hw_engine_is_fly_airborne(f.engine));
+
+    /* Airborne, idle, but the ground bit is clear: still wait. */
+    raw_u32(f.movement, 0x190, UINT32_C(0x01800000));
+    assert(!hw_engine_set_fly(f.engine, 0) && f.memory.writes == writes);
+
+    /* Grounded and idle, but the busy word is set: wait. */
+    raw_u32(f.movement, 0x190, UINT32_C(0x81800000));
+    raw_u32(f.movement, 0x378, UINT32_C(0x200000));
+    assert(!hw_engine_set_fly(f.engine, 0) && f.memory.writes == writes);
+
+    /* Grounded idle, busy clear: the flying byte and then the permission byte are cleared. */
+    raw_u32(f.movement, 0x378, 0);
+    assert(hw_engine_tick(f.engine));
+    assert(!hw_engine_is_fly_active(f.engine) && !hw_engine_has_fly_pending_restore(f.engine));
+    assert(movement_u32(&f, 0x190) == UINT32_C(0x80000000));
+    assert(f.memory.writes == writes + 2);
+    hw_engine_destroy(f.engine);
+
+    /* Enable is refused while the game reports flying; nothing is written. */
+    forever_fixture(&f);
+    f.profile.flight_verified = true;
+    raw_u32(f.movement, 0x190, UINT32_C(0x81000000));
+    assert(hw_engine_discover(f.engine, NULL, NULL));
+    writes = f.memory.writes;
+    assert(!hw_engine_set_fly(f.engine, 1) && f.memory.writes == writes && !hw_engine_is_fly_active(f.engine));
+    hw_engine_destroy(f.engine);
+
+    /* The game revoking the permission is reported as withdrawn without any write. */
+    forever_fixture(&f);
+    f.profile.flight_verified = true;
+    raw_u32(f.movement, 0x190, UINT32_C(0x80000000));
+    assert(hw_engine_discover(f.engine, NULL, NULL));
+    assert(hw_engine_set_fly(f.engine, 1));
+    writes = f.memory.writes;
+    raw_u32(f.movement, 0x190, UINT32_C(0x80000000));
+    assert(hw_engine_tick(f.engine));
+    assert(hw_engine_fly_was_withdrawn(f.engine) && !hw_engine_is_fly_active(f.engine) && f.memory.writes == writes);
+    hw_engine_destroy(f.engine);
+
+    /* The game clears the permission byte between the write and its readback: the engine keeps a
+     * restoration obligation and the next grounded tick confirms the original state without writing. */
+    forever_fixture(&f);
+    f.profile.flight_verified = true;
+    raw_u32(f.movement, 0x190, UINT32_C(0x80000000));
+    assert(hw_engine_discover(f.engine, NULL, NULL));
+    f.mutate_address = RAW_MOVEMENT + 0x192;                      /* only the 1-byte readback touches this address */
+    f.mutate_visit = 1;
+    f.mutate_bytes = f.movement;
+    f.mutate_offset = 0x192;
+    f.mutate_value = 0;
+    f.memory.before_read = raw_before_read;
+    writes = f.memory.writes;
+    assert(!hw_engine_set_fly(f.engine, 1));
+    assert(f.memory.writes == writes + 1 && hw_engine_has_fly_pending_restore(f.engine) && !hw_engine_is_fly_active(f.engine));
+    assert(movement_u32(&f, 0x190) == UINT32_C(0x80000000));
+    f.memory.before_read = NULL;
+    assert(hw_engine_tick(f.engine));
+    assert(!hw_engine_has_fly_pending_restore(f.engine) && f.memory.writes == writes + 1);
+    hw_engine_destroy(f.engine);
 }
 
 static void raw_row_layout(HWRawFixture *f) {
@@ -858,6 +947,7 @@ int main(void) {
     midnight_resolver_core();
     midnight_resolver_edges();
     forever_resolver_core();
+    forever_flight_core();
     shipping_capability_variant();
     current_map_observation();
     teleport_refresh_scope();

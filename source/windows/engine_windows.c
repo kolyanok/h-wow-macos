@@ -196,6 +196,8 @@ static void *test_field(const HWEngine *e, uintptr_t address, size_t size) {
     if (address == base + p->run_speed_offset && size == sizeof(float)) return &s->run;
     if (address == base + p->flight_speed_offset && size == sizeof(float)) return &s->flight;
     if (address == base + p->flags_offset && size == sizeof(uint32_t)) return &s->flags;
+    if (address >= base + p->flags_offset && address < base + p->flags_offset + sizeof(uint32_t) && size == 1)
+        return (unsigned char *)&s->flags + (address - base - p->flags_offset);
     if (address == base + p->position_offset && size == sizeof(s->xyz)) return s->xyz;
     return NULL;
 }
@@ -870,6 +872,50 @@ int hw_engine_set_climb(HWEngine *e, int enabled) {
     return 0;
 }
 
+/* Change only the bits of `mask` inside the movement flag word. A mask that lives in a single
+ * byte is written as that byte alone, built from the just-verified snapshot and read back, so
+ * the game's concurrent changes to the other bytes are never replaced; otherwise the whole word
+ * is rewritten from the snapshot. Returns false when the write or its readback is not confirmed. */
+static bool write_flag_mask(HWEngine *e, const HWSnapshot *s, uint32_t mask, bool set) {
+    const HWWindowsClientProfile *p = e->profile;
+    if (!mask) return false;
+    unsigned bit = 0;
+    while (!(mask & (UINT32_C(1) << bit))) ++bit;
+    uintptr_t address;
+    if (!(mask & ~(UINT32_C(0xff) << (bit & ~7u)))) {           /* all bits inside one byte */
+        uint8_t value = (uint8_t)(mask >> (bit & ~7u));
+        uint8_t byte = (uint8_t)(s->flags >> (bit & ~7u));
+        uint8_t after = 0;
+        byte = set ? (uint8_t)(byte | value) : (uint8_t)(byte & (uint8_t)~value);
+        if (!add_address(s->movement, p->flags_offset + (bit >> 3), &address)) return false;
+        return write_exact(e, address, 1, &byte, !set)
+            && read_exact(e, address, 1, &after) && ((after & value) != 0) == set;
+    }
+    uint32_t word = set ? (s->flags | mask) : (s->flags & ~mask), after = 0;
+    if (!add_address(s->movement, p->flags_offset, &address)) return false;
+    return write_exact(e, address, sizeof(word), &word, !set)
+        && read_exact(e, address, sizeof(after), &after) && ((after & mask) != 0) == set;
+}
+
+/* True when the flight permission may be cleared: not flying, or flying but grounded and idle
+ * according to the profile's landing guards. */
+static bool landing_ready(const HWEngine *e, const HWSnapshot *s) {
+    const HWWindowsClientProfile *p = e->profile;
+    if (!(s->flags & p->airborne_mask)) return true;
+    if (!p->landing_ground_mask || !(s->flags & p->landing_ground_mask)) return false;
+    if (s->flags & p->landing_input_mask) return false;
+    uint32_t word = 0;
+    if (p->landing_busy_offset) {
+        if (!read_relative(e, s->movement, p->landing_busy_offset, sizeof(word), &word) || (word & p->landing_busy_mask)) return false;
+    }
+    const uint32_t idle[3] = {p->landing_pitch_offset, p->landing_pitch_snapshot_offset, p->landing_cached_speed_offset};
+    for (unsigned i = 0; i < 3; ++i) {
+        if (!idle[i]) continue;
+        if (!read_relative(e, s->movement, idle[i], sizeof(word), &word) || (word & UINT32_C(0x80000000))) return false;
+    }
+    return true;
+}
+
 int hw_engine_set_fly(HWEngine *e, int enabled) {
     if (!e || !e->profile || !e->profile->flight_verified || !e->profile->can_fly_mask) {
         message(e, "Полёт недоступен: Windows-профиль полёта не подтверждён.",
@@ -888,27 +934,47 @@ int hw_engine_set_fly(HWEngine *e, int enabled) {
         if (!enabled) e->fly_restore = true;
         return 0;
     }
-    const uint32_t mask = e->profile->can_fly_mask;
-    if (!enabled && (s.flags & e->profile->airborne_mask)) {
+    const uint32_t mask = e->profile->can_fly_mask, flying = e->profile->airborne_mask;
+    if (enabled) {
+        if (s.flags & flying) {
+            message(e, "Полёт уже активен в игре. Сначала приземлись.", "Flight is already active in the game. Land first.");
+            return 0;
+        }
+        if (!e->fly_active) e->fly_original = (s.flags & mask) != 0;
+        if (!write_flag_mask(e, &s, mask, true)) {
+            e->fly_restore = true; /* The byte may have been written; restore on the next chance. */
+            message(e, "Не удалось включить полёт. Разрешение не изменено.", "Could not enable flight. The permission was not changed.");
+            return 0;
+        }
+        e->fly_active = true;
+        e->fly_restore = false;
+        e->fly_withdrawn = false;
+        message(e, "Полёт разрешён. Нажми прыжок для взлёта; выключай после приземления.",
+                "Flight permitted. Press jump to take off; turn it off after landing.");
+        return 1;
+    }
+    /* disable */
+    if (!landing_ready(e, &s)) {
         e->fly_restore = true;
-        message(e, "Приземлись: полёт выключится автоматически.", "Land: flight will turn off automatically.");
+        message(e, "Приземлись и отпусти управление: полёт выключится автоматически.",
+                "Land and release the controls: flight will turn off automatically.");
         return 0;
     }
-    if (enabled && !e->fly_active) e->fly_original = (s.flags & mask) != 0;
-    uint32_t target = enabled || e->fly_original ? s.flags | mask : s.flags & ~mask;
-    uintptr_t address;
-    uint32_t actual;
-    if (!add_address(s.movement, e->profile->flags_offset, &address)
-        || !write_exact(e, address, sizeof(target), &target, !enabled)
-        || !read_exact(e, address, sizeof(actual), &actual) || (actual & mask) != (target & mask)) {
+    if ((s.flags & flying) && !write_flag_mask(e, &s, flying, false)) {
         e->fly_restore = true;
         return 0;
     }
-    e->fly_active = enabled != 0;
+    bool keep = e->fly_original;
+    if (!keep && (s.flags & mask) && !write_flag_mask(e, &s, mask, false)) {
+        e->fly_restore = true;
+        message(e, "Выключение полёта не подтверждено. Повтори выключение.",
+                "Disabling flight is not confirmed. Try turning it off again.");
+        return 0;
+    }
+    e->fly_active = false;
     e->fly_restore = false;
-    e->fly_withdrawn = false;
-    message(e, enabled ? "Полёт разрешён. Выключай после приземления." : "Полёт выключен. Исходное разрешение восстановлено.",
-            enabled ? "Flight allowed. Turn it off after landing." : "Flight off. The original permission was restored.");
+    message(e, keep ? "Полёт выключен. Исходное разрешение сохранено." : "Полёт выключен. Исходное разрешение восстановлено.",
+            keep ? "Flight off. The original permission is kept." : "Flight off. The original permission is restored.");
     return 1;
 }
 
@@ -1002,7 +1068,7 @@ int hw_engine_tick(HWEngine *e) {
                 "The game revoked flight permission. Flight stopped.");
     }
     if (e->speed_restore) (void)hw_engine_disable(e);
-    if (e->fly_restore && !(s.flags & e->profile->airborne_mask)) (void)hw_engine_set_fly(e, 0);
+    if (e->fly_restore && landing_ready(e, &s)) (void)hw_engine_set_fly(e, 0);
     return 1;
 }
 

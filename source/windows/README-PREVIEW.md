@@ -16,7 +16,7 @@ The initial target is **Firestorm Midnight 12.0.7.68974, Windows x64**. The reco
 8cbbbe902617cb75ecd51b8dbe05bfdd029a586dfa9cf66aeb5704b55588151e
 ```
 
-A second profile recognizes the Forever client **1.60.1.70888** (`Wow.exe` SHA-256 `054a166a86c2ab79f49366d319458a77c0653f0410c6add534385796f1dc32a9`). Its resolver takes the active player GUID and map from the world context (`.data 0x6c34978`) and finds the player among the records of a `.data`-rooted vector (`.data 0x4cce5f8`/`0x4cce600`, 16-byte `{tag, Object*}` records) by that GUID, re-reading every slot on each snapshot. Member offsets come from the verified ARM64 70888 profile. See `WINDOWS.md` for the live-verification status.
+A second profile recognizes the Forever client **1.60.1.70888** (`Wow.exe` SHA-256 `054a166a86c2ab79f49366d319458a77c0653f0410c6add534385796f1dc32a9`). Its resolver takes the active player GUID and map from the world context (`.data 0x6c34978`) and finds the player among the records of a `.data`-rooted vector (`.data 0x4cce5f8`/`0x4cce600`, 16-byte `{tag, Object*}` records) by that GUID, re-reading every slot on each snapshot. Member offsets come from the verified ARM64 70888 profile. For Forever, flight is compiled in by the experimental build: the permission byte (bit 23) and the flying bit (bit 24) with the ARM64 profile's landing guards, written byte by byte. See `WINDOWS.md` for the live-verification status.
 
 Other executable hashes are rejected. No macOS memory offsets are substituted for Windows globals.
 
