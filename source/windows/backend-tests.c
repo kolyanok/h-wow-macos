@@ -322,7 +322,7 @@ typedef struct {
     uintptr_t mutate_address;
     unsigned mutate_visit, visits;
     unsigned char *mutate_bytes;
-    size_t mutate_offset;
+    size_t mutate_offset, mutate_size;   /* mutate_size 0 = 8 bytes */
     uint64_t mutate_value;
 } HWRawFixture;
 
@@ -372,8 +372,10 @@ static void raw_region(HWRawFixture *f, uintptr_t address, void *bytes, size_t s
 static void raw_before_read(HWTestMemory *memory, uintptr_t address, size_t size) {
     (void)size;
     HWRawFixture *f = (HWRawFixture *)memory;
-    if (address == f->mutate_address && ++f->visits == f->mutate_visit)
-        raw_u64(f->mutate_bytes, f->mutate_offset, f->mutate_value);
+    if (address == f->mutate_address && ++f->visits == f->mutate_visit) {
+        if (f->mutate_size == 1) f->mutate_bytes[f->mutate_offset] = (unsigned char)f->mutate_value;
+        else raw_u64(f->mutate_bytes, f->mutate_offset, f->mutate_value);
+    }
 }
 
 static void raw_fixture(HWRawFixture *f, bool encoded_null) {
@@ -629,6 +631,7 @@ static void forever_flight_core(void) {
     f.mutate_visit = 1;
     f.mutate_bytes = f.movement;
     f.mutate_offset = 0x192;
+    f.mutate_size = 1;                                             /* only the permission byte */
     f.mutate_value = 0;
     f.memory.before_read = raw_before_read;
     writes = f.memory.writes;
