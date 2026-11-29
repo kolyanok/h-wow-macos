@@ -7,21 +7,6 @@ private var currentWindowsApplication: WindowsApplication?
 private func T(_ russian: String, _ english: String) -> String {
     AppLanguage.current.usesEnglish ? english : russian
 }
-private func nativeCatalogContains(_ value: String, _ normalizedQuery: String) -> Bool {
-    // String.contains resolves to Foundation when Foundation is imported.
-    // Search native UTF-8 bytes instead, keeping the confirmed crashing
-    // NSString/CFString comparison bridge out of the catalog path.
-    let needle = Array(normalizedQuery.utf8)
-    if needle.isEmpty { return true }
-    let bytes = Array(value.lowercased().utf8)
-    guard bytes.count >= needle.count else { return false }
-    for start in 0...(bytes.count - needle.count) {
-        var offset = 0
-        while offset < needle.count && bytes[start + offset] == needle[offset] { offset += 1 }
-        if offset == needle.count { return true }
-    }
-    return false
-}
 private func wide<Result>(_ value: String, _ body: (UnsafePointer<UInt16>) -> Result) -> Result {
 #if HWOW_LEGACY_UTF16
     // Diagnostic-only before/after fixture. Never enabled in the shipped app.
@@ -58,13 +43,21 @@ private enum ID {
     static let xLabel = 73, x = 74, yLabel = 75, y = 76, zLabel = 77, z = 78, teleport = 79
     static let savedLabelBase = 90, saveBase = 100, goBase = 110
     static let catalogTitle = 120, search = 121, category = 122, map = 123, locations = 124
-    static let locationDescription = 125, fill = 126, count = 127, status = 130
+    static let locationDescription = 125, fill = 126, count = 127, addLocation = 128, editLocation = 129
+    static let status = 130, deleteLocation = 131
     static let divider = 140
+}
+
+private enum EditorID {
+    static let save = 1, cancel = 2, name = 200, category = 201, mapID = 202, mapName = 203
+    static let x = 204, y = 205, z = 206, description = 207, family = 208
+    static let current = 209, reset = 210, error = 211, reload = 212
 }
 
 private struct EngineSnapshot {
     var attached = false, ready = false, active = false, pendingRestore = false
     var speedReady = false, flyReady = false, flyActive = false, teleportReady = false
+    var speedPendingRestore = false, flyPendingRestore = false
     var pid: Int32 = 0, build: Int32 = 0
     var currentMapID: UInt32?
     var generation: UInt64 = 0
@@ -78,6 +71,8 @@ private struct EngineSnapshot {
         speedReady = hw_engine_is_speed_ready(engine) != 0
         active = hw_engine_is_active(engine) != 0
         pendingRestore = hw_engine_has_pending_restore(engine) != 0
+        speedPendingRestore = hw_engine_has_speed_pending_restore(engine) != 0
+        flyPendingRestore = hw_engine_has_fly_pending_restore(engine) != 0
         flyReady = hw_engine_is_fly_ready(engine) != 0
         flyActive = hw_engine_is_fly_active(engine) != 0
         teleportReady = hw_engine_is_teleport_ready(engine) != 0
@@ -90,33 +85,6 @@ private struct EngineSnapshot {
         run = hw_engine_current_speed(engine)
         flight = hw_engine_current_flight_speed(engine)
         if let message = hw_engine_message(engine) { self.message = String(cString: message) }
-    }
-}
-
-private struct TeleportCatalog: Decodable { let locations: [TeleportLocation] }
-private struct TeleportLocation: Decodable {
-    let id: String, name: String, category: String, mapID: UInt32, mapName: String
-    let x: Double, y: Double, z: Double, description: String
-    let aliases: [String]?
-    let clientFamilies: [String]?
-    let nameEn: String?, categoryEn: String?, mapNameEn: String?, descriptionEn: String?
-    let route: String?, routeEn: String?, unavailableReason: String?, unavailableReasonEn: String?
-
-    var displayName: String { AppLanguage.current.usesEnglish ? nameEn ?? name : name }
-    var displayCategory: String { AppLanguage.current.usesEnglish ? categoryEn ?? category : category }
-    var displayMap: String { AppLanguage.current.usesEnglish ? mapNameEn ?? mapName : mapName }
-    var displayDescription: String { AppLanguage.current.usesEnglish ? descriptionEn ?? description : description }
-    var displayRoute: String? { AppLanguage.current.usesEnglish ? routeEn ?? route : route }
-    var disabledReason: String? {
-        AppLanguage.current.usesEnglish ? unavailableReasonEn ?? unavailableReason : unavailableReason
-    }
-    var isAvailable: Bool { unavailableReason == nil && unavailableReasonEn == nil }
-    func matches(_ query: String) -> Bool {
-        let values = [name, nameEn ?? "", mapName, mapNameEn ?? "", category,
-                      categoryEn ?? "", description, descriptionEn ?? ""] + (aliases ?? [])
-        // Native Swift case conversion preserves RU/EN matching without the
-        // Foundation locale-folding path that traps under CrossOver.
-        return values.contains { nativeCatalogContains($0, query) }
     }
 }
 
@@ -138,12 +106,19 @@ private final class WindowsApplication {
     private var lastPosition: HWPosition?
     private var saved: [HWPosition?] = [nil, nil, nil]
     private var catalog: [TeleportLocation] = []
+    private var catalogStore: TeleportCatalogStore?
+    private var smokeCatalogDirectory: URL?
     private var visibleLocations: [TeleportLocation] = []
     private var selectedLocationID: String?
     private var categoryKeys: [String?] = [nil]
     private var mapKeys: [UInt32?] = [nil]
     private var categorySelection: String?
     private var mapSelection: UInt32?
+    private var editorWindow: UInt = 0
+    private var editorControls: [Int: UInt] = [:]
+    private var editorDraft: TeleportLocation?
+    private var editorIsNew = false
+    private var editorSession: UInt64 = 0
     private let presets: [Float] = [1.25, 1.5, 2, 3, 5, 10]
     private let smokeTest = CommandLine.arguments.contains("--smoke-test")
         || CommandLine.arguments.contains("--smoke-ui-states")
@@ -183,7 +158,20 @@ private final class WindowsApplication {
         for path in candidates {
             if let data = try? Data(contentsOf: path),
                let decoded = try? JSONDecoder().decode(TeleportCatalog.self, from: data) {
-                catalog = decoded.locations
+                let userFileURL: URL?
+                if smokeTest {
+                    let directory = FileManager.default.temporaryDirectory
+                        .appendingPathComponent("hwow-ui-catalog-" + UUID().uuidString, isDirectory: true)
+                    smokeCatalogDirectory = directory
+                    userFileURL = directory.appendingPathComponent("teleports.json")
+                } else { userFileURL = nil }
+                let store = TeleportCatalogStore(bundledLocations: decoded.locations, userFileURL: userFileURL)
+                catalogStore = store
+                catalog = store.locations
+                if let error = store.loadError {
+                    notice = T("Не удалось прочитать личные точки: ", "Could not load personal destinations: ")
+                        + error.localizedDescription
+                }
                 return
             }
         }
@@ -212,7 +200,8 @@ private final class WindowsApplication {
         make(ID.multiplier, font: large)
         for id in [ID.language, ID.client, ID.category, ID.map] { make(id, kind: 4, font: regular) }
         for id in [ID.refresh, ID.connect, ID.cancel, ID.apply, ID.readPosition,
-                   ID.teleport, ID.fill] { make(id, kind: 1, font: regular) }
+                   ID.teleport, ID.fill, ID.addLocation, ID.editLocation,
+                   ID.deleteLocation] { make(id, kind: 1, font: regular) }
         for id in [ID.speed, ID.climb, ID.fly] { make(id, kind: 2, font: regular) }
         for id in [ID.custom, ID.x, ID.y, ID.z, ID.search] { make(id, kind: 3, font: regular) }
         make(ID.slider, kind: 6, font: regular)
@@ -275,6 +264,9 @@ private final class WindowsApplication {
         set(ID.teleport, L("Телепорт по XYZ"))
         set(ID.catalogTitle, T("Каталог телепортов", "Teleport catalog"))
         set(ID.fill, L("Подставить"))
+        set(ID.addLocation, T("Добавить", "Add"))
+        set(ID.editLocation, T("Изменить", "Edit"))
+        set(ID.deleteLocation, T("Удалить", "Delete"))
         for index in saved.indices {
             set(ID.saveBase + index, T("Сохранить", "Save"))
             set(ID.goBase + index, T("Перейти", "Go"))
@@ -329,7 +321,10 @@ private final class WindowsApplication {
             move(ID.saveBase + index, right + rightWidth - 180, y, 90, 28)
             move(ID.goBase + index, right + rightWidth - 82, y, 82, 28)
         }
-        move(ID.catalogTitle, right, 490, rightWidth, 28)
+        move(ID.catalogTitle, right, 490, rightWidth - 288, 28)
+        move(ID.addLocation, right + rightWidth - 280, 488, 88, 28)
+        move(ID.editLocation, right + rightWidth - 184, 488, 88, 28)
+        move(ID.deleteLocation, right + rightWidth - 88, 488, 88, 28)
         move(ID.search, right, 528, rightWidth, 28)
         move(ID.category, right, 568, (rightWidth - 12) / 2, 230)
         move(ID.map, right + (rightWidth + 12) / 2, 568, (rightWidth - 12) / 2, 230)
@@ -581,6 +576,99 @@ private final class WindowsApplication {
             + "]: " + (passed ? "passed" : "FAILED")).withCString { hw_ui_smoke_note($0) }
     }
 
+    /// Open real controls and persist only to the unique smoke-test directory.
+    /// No process enumeration, attachment or game operation is involved.
+    private func exerciseCatalogEditorUIState() {
+        var state = EngineSnapshot()
+        accept(state)
+        categorySelection = nil; mapSelection = nil
+        set(ID.search, "")
+        configureFilters()
+        guard let store = catalogStore else { smokeExitStatus = 2; return }
+        let bundled = catalog
+        openLocationEditor()
+        let customID = editorDraft?.id ?? ""
+        let dialogOpened = editorWindow != 0
+            && hw_ui_enabled(editorControls[EditorID.current] ?? 0) == 0
+        let customName = T("Моя точка 🐉", "My destination 🐉")
+        editorSet(EditorID.name, "")
+        let invalidKeptOpen = !saveLocationEditor() && editorWindow != 0
+            && !editorText(EditorID.error).isEmpty && catalog.count == bundled.count
+        editorSet(EditorID.name, customName)
+        editorSet(EditorID.category, T("Мои точки", "My locations"))
+        editorSet(EditorID.mapID, "0")
+        editorSet(EditorID.mapName, T("Восточные королевства", "Eastern Kingdoms"))
+        editorSet(EditorID.x, "10"); editorSet(EditorID.y, "20"); editorSet(EditorID.z, "30")
+        let longDescription = String(repeating: "Permanent location / Личная точка. ", count: 180)
+        editorSet(EditorID.description, longDescription)
+        hw_ui_combo_select(editorControls[EditorID.family] ?? 0, 0)
+        let added = saveLocationEditor() && editorWindow == 0
+            && catalog.contains(where: { $0.id == customID && $0.mapID == 0 && $0.displayName == customName })
+        let reloaded = TeleportCatalogStore(bundledLocations: bundled, userFileURL: store.userFileURL)
+        let survivesRestart = reloaded.locations.contains(where: {
+            $0.id == customID && $0.x == 10 && $0.description == longDescription
+        })
+        var externalSaved = false
+        if var external = reloaded.locations.first(where: { $0.id == customID }) {
+            external.aliases.append("external-editor")
+            do { try reloaded.upsert(external); externalSaved = true } catch {}
+        }
+        if let custom = catalog.first(where: { $0.id == customID }) { openLocationEditor(custom) }
+        let customResetDisabled = hw_ui_enabled(editorControls[EditorID.reset] ?? 0) == 0
+        editorSet(EditorID.x, "45")
+        let changedCategory = T("Другая категория", "Another category")
+        editorSet(EditorID.category, changedCategory)
+        let conflictKeptForm = !saveLocationEditor() && editorWindow != 0 && editorText(EditorID.x) == "45"
+        reloadEditorCatalog()
+        let reloadKeptForm = editorText(EditorID.x) == "45" && editorText(EditorID.category) == changedCategory
+        let edited = editorWindow != 0 && saveLocationEditor()
+        let afterEdit = TeleportCatalogStore(bundledLocations: bundled, userFileURL: store.userFileURL)
+        let editSurvives = afterEdit.locations.contains(where: {
+            $0.id == customID && $0.x == 45 && $0.category == changedCategory
+                && $0.aliases.contains("external-editor") && $0.description == longDescription
+        })
+        selectedLocationID = customID
+        configureFilters()
+        deleteSelectedLocation(ask: false)
+        let afterDelete = TeleportCatalogStore(bundledLocations: bundled, userFileURL: store.userFileURL)
+        let deleted = !catalog.contains(where: { $0.id == customID })
+            && !afterDelete.locations.contains(where: { $0.id == customID })
+        let passed = dialogOpened && invalidKeptOpen && added && survivesRestart && externalSaved
+            && customResetDisabled && conflictKeptForm && reloadKeptForm && edited && editSurvives && deleted
+        if !passed { smokeExitStatus = 2 }
+        ("UI regression persistent destination editor [" + AppLanguage.current.rawValue
+            + "]: " + (passed ? "passed" : "FAILED")).withCString { hw_ui_smoke_note($0) }
+        // Keep the fixture wholly disconnected for normal smoke shutdown.
+        state.generation = 0
+        accept(state)
+    }
+
+    private func exerciseTransitionUIState() {
+        var state = EngineSnapshot()
+        state.attached = true; state.pid = 54046; state.build = 70888
+        state.active = true; state.flyActive = true
+        state.speedPendingRestore = true; state.flyPendingRestore = true; state.pendingRestore = true
+        state.generation = 40
+        accept(state)
+        let cleanupAvailable = hw_ui_enabled(control(ID.speed)) != 0
+            && hw_ui_enabled(control(ID.fly)) != 0 && hw_ui_enabled(control(ID.refresh)) != 0
+            && hw_ui_checked(control(ID.speed)) != 0 && hw_ui_checked(control(ID.fly)) != 0
+            && hw_ui_enabled(control(ID.slider)) == 0 && hw_ui_enabled(control(ID.teleport)) == 0
+        state.ready = true; state.speedReady = true; state.flyReady = true
+        state.active = false; state.flyActive = false
+        state.speedPendingRestore = false; state.flyPendingRestore = false; state.pendingRestore = false
+        state.currentMapID = 0; state.generation = 41
+        accept(state)
+        let recoveredOff = hw_ui_enabled(control(ID.speed)) != 0 && hw_ui_enabled(control(ID.fly)) != 0
+            && hw_ui_checked(control(ID.speed)) == 0 && hw_ui_checked(control(ID.fly)) == 0
+            && hw_ui_enabled(control(ID.refresh)) != 0 && lastPosition == nil
+        let passed = cleanupAvailable && recoveredOff
+        if !passed { smokeExitStatus = 2 }
+        ("UI regression transition recovery controls [" + AppLanguage.current.rawValue
+            + "]: " + (passed ? "passed" : "FAILED")).withCString { hw_ui_smoke_note($0) }
+        accept(EngineSnapshot())
+    }
+
     private func accept(_ value: EngineSnapshot) {
         let connectionChanged = value.pid != snapshot.pid || value.build != snapshot.build
             || value.attached != snapshot.attached
@@ -707,21 +795,22 @@ private final class WindowsApplication {
             : T("WINDOWS x64 · НЕ ПОДКЛЮЧЕНО", "WINDOWS x64 · DISCONNECTED"))
         enable(ID.language, idle && !snapshot.attached)
         enable(ID.client, idle && !snapshot.attached && !processes.isEmpty)
-        enable(ID.refresh, idle && (!snapshot.attached
+        enable(ID.refresh, idle && (!snapshot.attached || !snapshot.ready
             || !snapshot.active && !snapshot.flyActive && !snapshot.pendingRestore))
         enable(ID.connect, idle && (snapshot.attached || (selectedProcess.map { $0.supported != 0 } ?? false)))
         enable(ID.cancel, busy && !closing)
         enable(ID.map, !closing && !snapshot.attached)
-        enable(ID.speed, speedWriting)
-        hw_ui_check(control(ID.speed), snapshot.active ? 1 : 0)
+        enable(ID.speed, speedWriting || idle && (snapshot.active || snapshot.speedPendingRestore))
+        hw_ui_check(control(ID.speed), snapshot.active || snapshot.speedPendingRestore ? 1 : 0)
         enable(ID.slider, speedWriting)
         enable(ID.custom, speedWriting)
         enable(ID.apply, speedWriting)
         for index in presets.indices { enable(ID.presetBase + index, speedWriting) }
         enable(ID.climb, false)
         hw_ui_check(control(ID.climb), 0)
-        enable(ID.fly, writing && snapshot.flyReady)
-        hw_ui_check(control(ID.fly), snapshot.flyActive ? 1 : 0)
+        enable(ID.fly, writing && snapshot.flyReady
+            || idle && (snapshot.flyActive || snapshot.flyPendingRestore))
+        hw_ui_check(control(ID.fly), snapshot.flyActive || snapshot.flyPendingRestore ? 1 : 0)
         set(ID.multiplier, number(multiplier) + "×")
         set(ID.speeds, snapshot.ready
             ? T("Бег: ", "Run: ") + number(snapshot.run) + " · " + T("Полёт: ", "Flight: ") + number(snapshot.flight)
@@ -743,6 +832,9 @@ private final class WindowsApplication {
                 && p?.generation == snapshot.generation && p?.mapID == lastPosition?.mapID)
         }
         let selected = selectedLocation
+        enable(ID.addLocation, !closing && catalogStore != nil)
+        enable(ID.editLocation, !closing && selected != nil && catalogStore != nil)
+        enable(ID.deleteLocation, !closing && selected != nil && catalogStore != nil)
         enable(ID.fill, idle && teleportAllowed && selected?.isAvailable == true
             && selected?.mapID == lastPosition?.mapID)
         let status = closing ? T("Возвращаю исходные настройки перед закрытием…", "Restoring movement settings before closing…")
@@ -750,6 +842,10 @@ private final class WindowsApplication {
             : notice ?? snapshot.message
         set(ID.status, status.isEmpty ? L("Запусти WoW и нажми обновить.") : status)
         renderLocationDescription()
+        if editorWindow != 0 {
+            hw_ui_enable(editorControls[EditorID.current] ?? 0,
+                idle && snapshot.attached && snapshot.ready && !snapshot.pendingRestore ? 1 : 0)
+        }
     }
 
     private var selectedLocation: TeleportLocation? {
@@ -762,7 +858,7 @@ private final class WindowsApplication {
         guard snapshot.attached else { return catalog }
         guard let mapID = snapshot.currentMapID else { return [] }
         let family = snapshot.build == 68974 ? "midnight" : "forever"
-        return catalog.filter { $0.mapID == mapID && ($0.clientFamilies?.contains(family) ?? true) }
+        return catalog.filter { $0.mapID == mapID && $0.supports(clientFamily: family) }
     }
 
     private func configureFilters() {
@@ -798,8 +894,7 @@ private final class WindowsApplication {
     }
 
     private func filterLocations() {
-        let query = text(ID.search).trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
+        let query = catalogTrim(text(ID.search)).lowercased()
         visibleLocations = familyLocations().filter {
             (categorySelection == nil || $0.category == categorySelection)
                 && (snapshot.attached || mapSelection == nil || $0.mapID == mapSelection)
@@ -838,6 +933,292 @@ private final class WindowsApplication {
                              "Different map: use a normal portal or transport first.")
         }
         set(ID.locationDescription, value)
+    }
+
+    private func editorSet(_ id: Int, _ value: String) {
+        wide(value) { hw_ui_text(editorControls[id] ?? 0, $0) }
+    }
+
+    private func editorText(_ id: Int) -> String {
+        let length = max(0, Int(hw_ui_text_length(editorControls[id] ?? 0)))
+        var buffer = [UInt16](repeating: 0, count: length + 1)
+        let count = hw_ui_get_text(editorControls[id] ?? 0, &buffer, Int32(buffer.count))
+        return String(decoding: buffer.prefix(max(0, Int(count))), as: UTF16.self)
+    }
+
+    private func openLocationEditor(_ location: TeleportLocation? = nil) {
+        guard !closing, catalogStore != nil else { return }
+        if editorWindow != 0 { hw_ui_activate(editorWindow); return }
+        editorSession &+= 1
+        editorIsNew = location == nil
+        var draft = location ?? TeleportCatalog.fallback
+        if editorIsNew {
+            draft.id = TeleportLocation.makeCustomID()
+            draft.name = T("Новая точка", "New location")
+            draft.nameEn = draft.name
+            draft.category = T("Мои точки", "My locations")
+            draft.categoryEn = draft.category
+            draft.aliases = []
+            draft.sourceURL = nil; draft.route = nil; draft.routeEn = nil
+            draft.description = ""; draft.descriptionEn = ""
+            draft.unavailableReason = nil; draft.unavailableReasonEn = nil
+            draft.clientFamilies = snapshot.attached
+                ? [snapshot.build == 68974 ? "midnight" : "forever"] : ["forever", "midnight"]
+            draft.mapID = snapshot.currentMapID ?? mapSelection ?? 0
+            let map = catalog.first(where: { $0.mapID == draft.mapID })
+            draft.mapName = map?.mapName ?? T("Моя карта", "My map")
+            draft.mapNameEn = map?.mapNameEn ?? draft.mapName
+            if let position = lastPosition, positionIsCurrent {
+                draft.x = Double(position.x); draft.y = Double(position.y); draft.z = Double(position.z)
+            } else { draft.x = 0; draft.y = 0; draft.z = 0 }
+        }
+        editorDraft = draft
+        let title = editorIsNew ? T("Добавить точку телепорта", "Add teleport destination")
+            : T("Изменить точку телепорта", "Edit teleport destination")
+        editorWindow = wide(title) { hw_ui_make_editor(window, $0, 600, 514) }
+        guard editorWindow != 0 else {
+            editorDraft = nil
+            notice = T("Не удалось открыть редактор точек.", "Could not open the destination editor.")
+            render(); return
+        }
+        let font = fonts.first ?? 0
+        func create(_ id: Int, _ value: String, kind: Int32 = 0,
+                    x: Int, y: Int, w: Int, h: Int) {
+            let handle = wide(value) { hw_ui_control(editorWindow, Int32(id), kind, $0) }
+            editorControls[id] = handle
+            if kind == 3 || kind == 8 { hw_ui_limit_text(handle, kind == 8 ? 65_536 : 1_024) }
+            hw_ui_set_font(handle, font)
+            hw_ui_move(handle, Int32(x), Int32(y), Int32(w), Int32(h))
+        }
+        let rows: [(Int, String, String)] = [
+            (EditorID.name, T("Название", "Name"), draft.displayName),
+            (EditorID.category, T("Категория", "Category"), draft.displayCategory),
+            (EditorID.mapID, T("ID карты", "Map ID"), String(draft.mapID)),
+            (EditorID.mapName, T("Название карты", "Map name"), draft.displayMap)
+        ]
+        for (index, row) in rows.enumerated() {
+            let y = 20 + index * 38
+            create(300 + index, row.1, x: 20, y: y + 4, w: 148, h: 25)
+            create(row.0, row.2, kind: 3, x: 172, y: y, w: 408, h: 28)
+        }
+        for (index, pair) in [(EditorID.x, draft.x), (EditorID.y, draft.y), (EditorID.z, draft.z)].enumerated() {
+            let x = 20 + index * 190
+            create(310 + index, ["X", "Y", "Z"][index], x: x, y: 178, w: 20, h: 24)
+            create(pair.0, localizedCoordinate(pair.1), kind: 3, x: x + 24, y: 174, w: 156, h: 28)
+        }
+        create(320, T("Клиент", "Client"), x: 20, y: 218, w: 148, h: 24)
+        create(EditorID.family, "", kind: 4, x: 172, y: 214, w: 244, h: 160)
+        for value in [T("Forever и Midnight", "Forever and Midnight"), "Forever", "Midnight"] {
+            wide(value) { hw_ui_combo_add(editorControls[EditorID.family] ?? 0, $0) }
+        }
+        let families = draft.clientFamilies ?? ["forever"]
+        let familyIndex: Int32 = families == ["forever"] ? 1 : families == ["midnight"] ? 2 : 0
+        hw_ui_combo_select(editorControls[EditorID.family] ?? 0, familyIndex)
+        create(EditorID.current, T("Текущая позиция", "Current position"), kind: 1,
+               x: 424, y: 214, w: 156, h: 28)
+        create(321, T("Описание", "Description"), x: 20, y: 256, w: 148, h: 24)
+        create(EditorID.description, draft.displayDescription, kind: 8,
+               x: 172, y: 252, w: 408, h: 72)
+        create(322, T("Точка сохраняется после закрытия и обновления приложения. Названия редактируются для текущего языка.",
+                      "Destinations survive app restarts and updates. Names are edited for the current language."),
+               x: 20, y: 338, w: 560, h: 44)
+        create(EditorID.error, "", x: 20, y: 388, w: 560, h: 48)
+        create(EditorID.reset, T("Сбросить изменения", "Reset changes"), kind: 1,
+               x: 20, y: 458, w: 180, h: 32)
+        create(EditorID.reload, T("Перечитать", "Reload catalog"), kind: 1,
+               x: 208, y: 458, w: 112, h: 32)
+        create(EditorID.cancel, T("Отмена", "Cancel"), kind: 1,
+               x: 328, y: 458, w: 120, h: 32)
+        create(EditorID.save, T("Сохранить", "Save"), kind: 1,
+               x: 460, y: 458, w: 120, h: 32)
+        hw_ui_enable(editorControls[EditorID.reset] ?? 0,
+                     !editorIsNew && catalogStore?.isCustom(id: draft.id) == false
+                        && catalogStore?.isModified(id: draft.id) == true ? 1 : 0)
+        hw_ui_enable(window, 0)
+        render()
+        hw_ui_show(editorWindow)
+        hw_ui_focus(editorControls[EditorID.name] ?? 0)
+    }
+
+    private func closeLocationEditor() {
+        guard editorWindow != 0 else { return }
+        let closingEditor = editorWindow
+        editorSession &+= 1
+        editorWindow = 0
+        editorControls.removeAll()
+        editorDraft = nil
+        hw_ui_enable(window, 1)
+        hw_ui_destroy(closingEditor)
+        hw_ui_activate(window)
+        render()
+    }
+
+    @discardableResult
+    private func saveLocationEditor() -> Bool {
+        guard var draft = editorDraft, let store = catalogStore else { return false }
+        let mapText = catalogTrim(editorText(EditorID.mapID))
+        let coordinates = [EditorID.x, EditorID.y, EditorID.z].map {
+            Double(catalogTrim(editorText($0))
+                .replacingOccurrences(of: ",", with: "."))
+        }
+        guard let mapID = UInt32(mapText), mapID <= 100_000,
+              coordinates.allSatisfy({ $0?.isFinite == true }) else {
+            editorSet(EditorID.error, T("Введи ID карты и числовые X, Y, Z.",
+                                        "Enter a map ID and numeric X, Y, Z coordinates."))
+            return false
+        }
+        let name = catalogTrim(editorText(EditorID.name)), category = catalogTrim(editorText(EditorID.category))
+        let mapName = catalogTrim(editorText(EditorID.mapName)), description = editorText(EditorID.description)
+        guard !name.isEmpty, !category.isEmpty, !mapName.isEmpty else {
+            editorSet(EditorID.error, T("Укажи название точки, категорию и название карты.",
+                                        "Enter a destination name, category and map name."))
+            return false
+        }
+        if AppLanguage.current.usesEnglish {
+            draft.nameEn = name
+            draft.mapNameEn = mapName; draft.descriptionEn = description
+        } else {
+            draft.name = name
+            draft.mapName = mapName; draft.description = description
+        }
+        if editorIsNew {
+            draft.name = name; draft.nameEn = name
+            draft.mapName = mapName; draft.mapNameEn = mapName
+            draft.description = description; draft.descriptionEn = description
+        }
+        if editorIsNew || category != draft.displayCategory {
+            if let existing = catalog.first(where: { $0.displayCategory == category }) {
+                draft.category = existing.category; draft.categoryEn = existing.categoryEn
+            } else {
+                draft.category = category; draft.categoryEn = category
+            }
+        }
+        draft.mapID = mapID
+        draft.x = coordinates[0]!; draft.y = coordinates[1]!; draft.z = coordinates[2]!
+        switch hw_ui_combo_index(editorControls[EditorID.family] ?? 0) {
+        case 1: draft.clientFamilies = ["forever"]
+        case 2: draft.clientFamilies = ["midnight"]
+        default: draft.clientFamilies = ["forever", "midnight"]
+        }
+        do {
+            try store.upsert(draft)
+            catalog = store.locations
+            categorySelection = nil
+            if !snapshot.attached { mapSelection = nil }
+            selectedLocationID = draft.id
+            set(ID.search, "")
+            closeLocationEditor()
+            configureFilters()
+            notice = T("Точка сохранена в личном каталоге.", "Destination saved to your personal catalog.")
+            render()
+            return true
+        } catch {
+            editorSet(EditorID.error, T("Не удалось сохранить точку: ", "Could not save destination: ")
+                + error.localizedDescription)
+            return false
+        }
+    }
+
+    private func editorReadCurrentPosition() {
+        guard editorWindow != 0, snapshot.ready, snapshot.attached, !snapshot.pendingRestore else { return }
+        let session = editorSession, draftID = editorDraft?.id
+        perform({ engine in
+            var position = HWPosition()
+            return hw_engine_read_position(engine, &position) != 0 ? position : nil
+        }, completion: { [weak self] position in
+            guard let self, self.editorWindow != 0, self.editorSession == session,
+                  self.editorDraft?.id == draftID else { return }
+            guard let position, self.snapshot.ready, self.snapshot.attached,
+                  position.generation == self.snapshot.generation,
+                  self.snapshot.currentMapID == position.mapID else {
+                self.editorSet(EditorID.error, self.snapshot.message)
+                return
+            }
+            self.lastPosition = position
+            self.editorSet(EditorID.mapID, String(position.mapID))
+            if let map = self.catalog.first(where: { $0.mapID == position.mapID }) {
+                self.editorSet(EditorID.mapName, map.displayMap)
+            }
+            for pair in [(EditorID.x, position.x), (EditorID.y, position.y), (EditorID.z, position.z)] {
+                self.editorSet(pair.0, localizedCoordinate(Double(pair.1)))
+            }
+            self.editorSet(EditorID.error, "")
+        })
+    }
+
+    private func confirm(_ title: String, _ message: String, owner: UInt? = nil) -> Bool {
+        wide(title) { titlePointer in
+            wide(message) { hw_ui_confirm(owner ?? window, titlePointer, $0) != 0 }
+        }
+    }
+
+    private func deleteSelectedLocation(ask: Bool = true) {
+        guard let location = selectedLocation, let store = catalogStore else { return }
+        guard !ask || confirm(T("Удалить точку", "Delete destination"),
+                              location.displayName + "\n" + T("Удалить из личного каталога?", "Remove from your catalog?")) else { return }
+        do {
+            try store.remove(id: location.id)
+            catalog = store.locations
+            selectedLocationID = nil
+            configureFilters()
+            notice = T("Точка удалена из каталога.", "Destination removed from the catalog.")
+        } catch {
+            notice = T("Не удалось удалить точку: ", "Could not delete destination: ") + error.localizedDescription
+        }
+        render()
+    }
+
+    private func resetEditedLocation() {
+        guard let draft = editorDraft, let store = catalogStore,
+              !store.isCustom(id: draft.id),
+              confirm(T("Сбросить изменения", "Reset changes"),
+                      T("Вернуть исходную точку из встроенного каталога?", "Restore the original bundled destination?"),
+                      owner: editorWindow) else { return }
+        do {
+            try store.reset(id: draft.id)
+            catalog = store.locations
+            closeLocationEditor()
+            configureFilters()
+        } catch {
+            editorSet(EditorID.error, error.localizedDescription)
+        }
+    }
+
+    private func reloadEditorCatalog() {
+        guard let store = catalogStore else { return }
+        do {
+            try store.reload()
+            catalog = store.locations
+            if let id = editorDraft?.id, let latest = catalog.first(where: { $0.id == id }) {
+                editorDraft = latest
+            }
+            configureFilters()
+            editorSet(EditorID.error,
+                T("Каталог перечитан, введённые поля сохранены. Проверь их перед сохранением.",
+                  "Catalog reloaded; your form values were kept. Review them before saving."))
+        } catch {
+            editorSet(EditorID.error, error.localizedDescription)
+        }
+    }
+
+    private func handleEditor(_ nativeWindow: UInt, _ message: UInt32, _ wp: UInt, _ lp: Int) -> Int {
+        switch message {
+        case 0x0010: closeLocationEditor(); return 0
+        case 0x0002: return 0 // An editor closing must never quit the application loop.
+        case 0x0133, 0x0134, 0x0135, 0x0138: return hw_ui_control_colour(wp, lp, 0)
+        case 0x0111:
+            guard nativeWindow == editorWindow, Int((wp >> 16) & 0xffff) == 0 else { return 0 }
+            switch Int(wp & 0xffff) {
+            case EditorID.save: _ = saveLocationEditor()
+            case EditorID.cancel: closeLocationEditor()
+            case EditorID.current: editorReadCurrentPosition()
+            case EditorID.reset: resetEditedLocation()
+            case EditorID.reload: reloadEditorCatalog()
+            default: break
+            }
+            return 0
+        default: return hw_ui_default(nativeWindow, message, wp, lp)
+        }
     }
 
     private func connectOrDisconnect() {
@@ -977,6 +1358,7 @@ private final class WindowsApplication {
 
     private func requestClose() {
         guard !closing, !closed else { return }
+        closeLocationEditor()
         closing = true
         if let engine { hw_engine_cancel(engine) } // The API explicitly permits cancellation from the UI thread.
         render()
@@ -1017,6 +1399,7 @@ private final class WindowsApplication {
     }
 
     func handle(_ nativeWindow: UInt, _ message: UInt32, _ wp: UInt, _ lp: Int) -> Int {
+        if nativeWindow != window { return handleEditor(nativeWindow, message, wp, lp) }
         switch message {
         case uiCompletionMessage: deliverCompletions(); return 0
         case 0x0005: layout(); return 0 // WM_SIZE
@@ -1030,7 +1413,9 @@ private final class WindowsApplication {
                 if smokeTicks == 8 { exerciseExperimentalUIState() }
                 if smokeTicks == 10 { exerciseMapScopeUIState() }
                 if smokeTicks == 12 { exerciseTeleportSlotUIState() }
-                if smokeTicks >= 14 && !busy && !tickPending { requestClose() }
+                if smokeTicks == 14 { exerciseCatalogEditorUIState() }
+                if smokeTicks == 16 { exerciseTransitionUIState() }
+                if smokeTicks >= 18 && !busy && !tickPending { requestClose() }
                 return 0
             }
             if smokeTest && smokeTicks >= 8 && !busy && !tickPending { requestClose() }
@@ -1086,6 +1471,14 @@ private final class WindowsApplication {
                 notice = T("Отменяю операцию…", "Cancelling the operation…")
                 render(); return 0
             }
+            switch id {
+            case ID.addLocation: openLocationEditor(); return 0
+            case ID.editLocation:
+                if let location = selectedLocation { openLocationEditor(location) }
+                return 0
+            case ID.deleteLocation: deleteSelectedLocation(); return 0
+            default: break
+            }
             guard !busy, !tickPending else { return 0 }
             switch id {
             case ID.refresh:
@@ -1094,8 +1487,10 @@ private final class WindowsApplication {
                 } else { refreshProcesses() }
             case ID.connect: connectOrDisconnect()
             case ID.speed:
-                guard snapshot.speedReady else { render(); return 0 }
                 let enable = hw_ui_checked(control(ID.speed)) != 0
+                guard !enable || snapshot.ready && snapshot.speedReady && !snapshot.pendingRestore else {
+                    render(); return 0
+                }
                 let value = multiplier
                 perform({ engine in
                     if enable { _ = hw_engine_set_speed(engine, value) }
@@ -1104,6 +1499,9 @@ private final class WindowsApplication {
                 })
             case ID.fly:
                 let enable = hw_ui_checked(control(ID.fly))
+                guard enable == 0 || snapshot.ready && snapshot.flyReady && !snapshot.pendingRestore else {
+                    render(); return 0
+                }
                 perform({ engine in _ = hw_engine_set_fly(engine, enable); return nil })
             case ID.apply: customMultiplier()
             case ID.readPosition: readPosition()
@@ -1132,6 +1530,7 @@ private final class WindowsApplication {
     func releaseFonts() {
         for font in fonts { hw_ui_delete_font(font) }
         fonts.removeAll()
+        if let directory = smokeCatalogDirectory { try? FileManager.default.removeItem(at: directory) }
     }
 }
 

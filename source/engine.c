@@ -154,6 +154,10 @@ struct HWEngine {
     bool climb_ready, climb_active, climb_owns_write;
     bool fly_ready, fly_active, fly_owns_write, fly_airborne, fly_withdrawn;
     unsigned missing_context_ticks;
+    bool world_recovery;
+    bool observed_world_scope;
+    uint32_t observed_map;
+    uint64_t observed_parent[2];
     uint32_t climb_original, climb_own;
     uint32_t row[10];
     HWSpeedWord speed_words[HW_SPEED_WORD_COUNT];
@@ -175,10 +179,11 @@ struct HWEngine {
 typedef struct {
     unsigned char bytes[4096];
     Hw70938Player player;
-    bool valid, ended, unstable, fail_speed_write, fail_flight_speed_write;
+    bool valid, ended, unstable, hash_changed, fail_speed_write, fail_flight_speed_write;
     bool fail_run_readback, fail_flight_speed_readback, fail_climb_write, fail_fly_write, fail_fly_readback;
     bool fail_position_write, partial_position_write, fail_position_readback, move_after_position_write;
     bool change_map_on_position_read;
+    unsigned change_context_identity_read;
     bool cancel_position_after_settle, move_position_during_settle, change_map_during_settle;
     unsigned identity_reads, inject_flags_identity_read;
     uint64_t inject_identity_flags;
@@ -382,7 +387,7 @@ static bool hash_matches(const HWEngine *e) {
 
 static bool target_guard(const HWEngine *e, bool verify_hash) {
 #ifdef HW_ENGINE_TEST
-    if (test_target) { (void)verify_hash; return e->attached && test_target->valid; }
+    if (test_target) return e->attached && test_target->valid && (!verify_hash || !test_target->hash_changed);
 #endif
     return e->attached && MACH_PORT_VALID(e->task) && identity_matches(e)
         && (!verify_hash || hash_matches(e));
@@ -489,11 +494,22 @@ static bool player_generation_matches(const Hw70938Player *a, const Hw70938Playe
         && !memcmp(a->activeGUID, b->activeGUID, sizeof(a->activeGUID));
 }
 
+/* World metadata can be recreated while the current physical owner survives.
+ * Its existing owned fields must be restored, rather than abandoned, through
+ * the newly verified metadata. A changed allocation or GUID is a new owner. */
+static bool player_storage_matches(const Hw70938Player *a, const Hw70938Player *b) {
+    return a->slide == b->slide && a->player == b->player && a->movement == b->movement
+        && a->vtable == b->vtable
+        && !memcmp(a->activeGUID, b->activeGUID, sizeof(a->activeGUID));
+}
+
 static bool current_player(const HWEngine *e, Hw70938Player *current) {
 #ifdef HW_ENGINE_TEST
     if (test_target) {
         if (!test_target->valid || test_target->unstable) return false;
         ++test_target->identity_reads;
+        if (test_target->change_context_identity_read == test_target->identity_reads)
+            test_target->player.objectContext += 0x1000;
         if (test_target->inject_flags_identity_read == test_target->identity_reads) {
             uint64_t flags;
             memcpy(&flags, test_target->bytes + fixture_offset(0x190), sizeof(flags));
@@ -527,6 +543,41 @@ static bool bound_player(const HWEngine *e, Hw70938Player *current) {
 static bool bound_identity_matches(const HWEngine *e) {
     Hw70938Player current;
     return !e->player_bound || bound_player(e, &current);
+}
+
+typedef struct {
+    bool known;
+    uint32_t map;
+    uint64_t parent[2];
+} HWWorldScope;
+
+static bool world_scope(const HWEngine *e, const Hw70938Player *player, HWWorldScope *out) {
+    memset(out, 0, sizeof(*out));
+    if (!e->profile || !e->profile->positionLayoutVerified) return true;
+    if (player->objectContext > UINT64_MAX - e->profile->contextMapOffset
+        || player->movement > UINT64_MAX - e->profile->parentGUIDOffset
+        || !read_exact(e, player->objectContext + e->profile->contextMapOffset,
+                       sizeof(out->map), &out->map) || out->map > 100000
+        || !read_exact(e, player->movement + e->profile->parentGUIDOffset,
+                       sizeof(out->parent), out->parent)) return false;
+    out->known = true;
+    return true;
+}
+
+static bool world_scope_matches(const HWWorldScope *a, const HWWorldScope *b) {
+    return a->known == b->known && (!a->known
+        || (a->map == b->map && !memcmp(a->parent, b->parent, sizeof(a->parent))));
+}
+
+static bool observed_scope_matches(const HWEngine *e, const HWWorldScope *scope) {
+    return !scope->known || (e->observed_world_scope && scope->map == e->observed_map
+        && !memcmp(scope->parent, e->observed_parent, sizeof(scope->parent)));
+}
+
+static void observe_world_scope(HWEngine *e, const HWWorldScope *scope) {
+    e->observed_world_scope = scope->known;
+    e->observed_map = scope->map;
+    memcpy(e->observed_parent, scope->parent, sizeof(scope->parent));
 }
 
 static bool context_pair_matches(const HWEngine *e, uint32_t run, uint32_t flight, bool hash) {
@@ -1029,15 +1080,19 @@ static HWCleanupResult restore_owned(HWEngine *e) {
     }
     uint32_t row[10];
     if (!e->location.speed || !target_guard(e, true) || !bound_identity_matches(e)
-        || !read_row(e, e->location, row) || !row_anchors_match(row, e->row))
+        || !read_row(e, e->location, row))
         return HW_CLEAN_UNCONFIRMED;
+    if (!row_anchors_match(row, e->row)) {
+        e->speed_external = true;
+        e->ready = false;
+    }
     /* Each scalar has independent ownership. A failed restore or a foreign
      * value in one scalar must not prevent cleanup of the other scalar. */
     for (size_t index = 0; index < HW_SPEED_WORD_COUNT; ++index) {
         HWSpeedWord *word = &e->speed_words[index];
         if (!word->owns) continue;
         if (!target_guard(e, false) || !bound_identity_matches(e)
-            || !read_row(e, e->location, row) || !row_anchors_match(row, e->row)) continue;
+            || !read_row(e, e->location, row)) continue;
         observe_speeds(e, row);
         HWRestoreAction action = restoration_action(row[speed_row_indices[index]], word);
         if (action == HW_RESTORE_ALREADY_ORIGINAL) { clear_speed_word(word); continue; }
@@ -1047,11 +1102,15 @@ static HWCleanupResult restore_owned(HWEngine *e) {
             clear_speed_word(word);
             continue;
         }
+        /* Changed neighbors can prove neither the old write geometry nor a
+         * baseline. They cannot, however, keep a vanished word owned forever.
+         * The original/foreign cases above are observational and never write. */
+        if (!row_anchors_match(row, e->row)) continue;
         /* Readback, rather than the write result alone, decides ownership:
          * even an error may have left the original value in remote memory. */
         (void)write_speed_word(e, index, word->original);
         if (!target_guard(e, false) || !bound_identity_matches(e)
-            || !read_row(e, e->location, row) || !row_anchors_match(row, e->row)) continue;
+            || !read_row(e, e->location, row)) continue;
         observe_speeds(e, row);
         action = restoration_action(row[speed_row_indices[index]], word);
         if (action == HW_RESTORE_ALREADY_ORIGINAL) clear_speed_word(word);
@@ -1193,6 +1252,10 @@ static void drop_connection(HWEngine *e) {
     e->fly_withdrawn = false;
     e->fly_airborne = false;
     e->missing_context_ticks = 0;
+    e->world_recovery = false;
+    e->observed_world_scope = false;
+    e->observed_map = 0;
+    memset(e->observed_parent, 0, sizeof(e->observed_parent));
     e->climb_original = e->climb_own = 0;
     memset(&e->player, 0, sizeof(e->player));
     e->pid = 0;
@@ -1333,6 +1396,130 @@ static bool accept_location(HWEngine *e, HWLocation found, const uint32_t expect
     return true;
 }
 
+static void pause_all_effects(HWEngine *e) {
+    e->active = e->climb_active = e->fly_active = false;
+    e->ready = e->climb_ready = e->fly_ready = false;
+}
+
+static bool bind_recovered_player(HWEngine *e, const Hw70938Player *player, const HWWorldScope *scope) {
+    if (!e->profile || player->preferredVtable != e->profile->movementVtable
+        || player->movement > UINT64_MAX - e->profile->runOffset) return false;
+    mach_vm_address_t region = player->movement;
+    mach_vm_size_t size = 0;
+    kern_return_t result;
+    HWLocation found = {player->movement + e->profile->runOffset, 0, 0};
+    if (!private_region(e, &region, &size, &result)) return false;
+    found.region = region; found.size = size;
+    if (!accept_location(e, found, player->speedRow)) return false;
+    Hw70938Player confirmed;
+    HWWorldScope confirmed_scope;
+    if (!current_player(e, &confirmed) || !player_generation_matches(player, &confirmed)
+        || !world_scope(e, &confirmed, &confirmed_scope)
+        || !world_scope_matches(scope, &confirmed_scope)) {
+        e->ready = false;
+        return false;
+    }
+    e->player = confirmed;
+    e->climb_original = e->climb_own = float_word(confirmed.scalar2ec);
+    e->climb_ready = e->profile->climbLayoutVerified && e->profile->climbGateMask
+        && (confirmed.flags378 & e->profile->climbGateMask) && confirmed.scalar2ec >= 1.0f
+        && confirmed.scalar2ec <= 4.0f && climb_span_matches(e);
+    e->fly_ready = !(confirmed.movementFlags190 & (HW_CAN_FLY | HW_FLYING))
+        && !player_advanced_flying(e, &confirmed) && fly_span_matches(e);
+    e->fly_withdrawn = false;
+    e->missing_context_ticks = 0;
+    e->world_recovery = false;
+    observe_world_scope(e, &confirmed_scope);
+    return true;
+}
+
+/* A missing root is not evidence that our writes disappeared. Only two stable
+ * current identities plus the original process/file guard authorize a scope
+ * transition. Never restore an old address after its physical owner changes.
+ * Surviving owners retain their claims and use normal exact-value cleanup. */
+static bool recover_world_transition(HWEngine *e) {
+    Hw70938Player first, second;
+    HWWorldScope first_scope, second_scope;
+    if (!e || !e->attached || !e->player_bound || !e->profile) return false;
+    if (!target_guard(e, false) || !current_player(e, &first)) {
+        if (e->world_recovery)
+            message(e, "Данные персонажа временно недоступны. Ожидаю подтверждения возврата настроек.");
+        return e->world_recovery;
+    }
+    static const uint8_t empty_guid[16] = {0};
+    if (!first.player || !first.movement || !first.objectContext
+        || first.preferredVtable != e->profile->movementVtable
+        || !memcmp(first.activeGUID, empty_guid, sizeof(empty_guid))) return false;
+    bool same_generation = player_generation_matches(&e->player, &first);
+    bool scope_read = world_scope(e, &first, &first_scope);
+    bool changed = !same_generation || (scope_read && e->observed_world_scope
+        && !observed_scope_matches(e, &first_scope));
+    if (changed || e->world_recovery) {
+        e->world_recovery = true;
+        pause_all_effects(e);
+        invalidate_position_scope(e);
+    }
+    if (!scope_read) {
+        if (e->world_recovery)
+            message(e, "Данные персонажа временно недоступны. Ожидаю подтверждения возврата настроек.");
+        return e->world_recovery;
+    }
+    if (!e->world_recovery && same_generation && observed_scope_matches(e, &first_scope)) return false;
+    if (!target_guard(e, true) || !current_player(e, &second)
+        || !player_generation_matches(&first, &second)
+        || !world_scope(e, &second, &second_scope)
+        || !world_scope_matches(&first_scope, &second_scope)) {
+        if (e->world_recovery)
+            message(e, "Данные персонажа временно недоступны. Ожидаю подтверждения возврата настроек.");
+        return e->world_recovery;
+    }
+    if (!e->world_recovery && same_generation && !e->observed_world_scope) {
+        observe_world_scope(e, &second_scope);
+        return false;
+    }
+    bool retained_owner = player_storage_matches(&e->player, &second);
+    e->world_recovery = true;
+    pause_all_effects(e);
+    invalidate_position_scope(e);
+    clear_candidates(e);
+    if (retained_owner) {
+        /* Preserve the captured speed anchors and collision geometry. Only
+         * the metadata identity is renewed; cleanup must still prove every
+         * field belongs to the original physical movement allocation. */
+        e->player.objectContext = second.objectContext;
+    } else {
+        restored_state(e);
+        climb_restored_state(e);
+        fly_restored_state(e);
+    }
+    HWCleanupResult speed = restore_owned(e);
+    HWCleanupResult climb = restore_climb_owned(e);
+    HWCleanupResult fly = restore_fly_owned(e);
+    if (speed == HW_CLEAN_UNCONFIRMED || climb == HW_CLEAN_UNCONFIRMED
+        || fly == HW_CLEAN_UNCONFIRMED) {
+        message(e, "Возврат настроек не подтверждён. Повтори выключение или перезапусти игру.");
+        return true;
+    }
+    if (fly == HW_CLEAN_WAIT_LANDING) {
+        message(e, "Приземлись: полёт выключится автоматически.");
+        return true;
+    }
+    /* Cleanup changed feature words, so use a fresh stable read for admission
+     * instead of treating our pre-cleanup speed/flag sample as a baseline. */
+    Hw70938Player current, confirmation;
+    HWWorldScope current_scope, confirmation_scope;
+    if (current_player(e, &current) && current_player(e, &confirmation)
+        && player_generation_matches(&second, &current)
+        && player_generation_matches(&current, &confirmation)
+        && world_scope(e, &current, &current_scope)
+        && world_scope(e, &confirmation, &confirmation_scope)
+        && world_scope_matches(&current_scope, &confirmation_scope)
+        && bind_recovered_player(e, &confirmation, &confirmation_scope))
+        message(e, "Персонаж найден. Можно включать режимы движения.");
+    else message(e, "Персонаж сменился. Повтори поиск.");
+    return true;
+}
+
 static void save_player_diagnostic(const HWEngine *e, int success, const Hw70938Player *p) {
     FILE *file = diagnostic_file("climb-inspect.json");
     if (!file) return;
@@ -1353,6 +1540,7 @@ static void save_player_diagnostic(const HWEngine *e, int success, const Hw70938
 
 int hw_engine_discover(HWEngine *e, HWProgressCallback callback, void *context) {
     if (!e || !e->attached) return e ? message(e, "Сначала подключись к игре.") : 0;
+    if (recover_world_transition(e)) return e->ready && !hw_engine_has_pending_restore(e);
     if (e->active || e->climb_active || e->fly_active) return message(e, "Сначала выключи эффекты движения.");
     if (e->owns_write || e->climb_owns_write || e->fly_owns_write) return message(e, "Сначала верни исходные настройки переключателями.");
     clear_candidates(e);
@@ -1362,6 +1550,7 @@ int hw_engine_discover(HWEngine *e, HWProgressCallback callback, void *context) 
     e->climb_ready = false;
     e->fly_ready = false;
     e->missing_context_ticks = 0;
+    e->world_recovery = false;
     e->player_bound = false;
     if (!target_guard(e, true)) return message(e, "Процесс игры изменился. Подключись ещё раз.");
     Hw70938Player player = {0};
@@ -1379,6 +1568,9 @@ int hw_engine_discover(HWEngine *e, HWProgressCallback callback, void *context) 
             if (accept_location(e, found, player.speedRow)) {
                 e->player = player;
                 e->player_bound = true;
+                HWWorldScope scope;
+                if (world_scope(e, &player, &scope)) observe_world_scope(e, &scope);
+                else e->observed_world_scope = false;
                 e->climb_original = e->climb_own = float_word(player.scalar2ec);
                 e->climb_ready = e->profile->climbLayoutVerified && e->profile->climbGateMask
                     && (player.flags378 & e->profile->climbGateMask) && player.scalar2ec >= 1.0f
@@ -1698,6 +1890,7 @@ int hw_engine_set_speed(HWEngine *e, float multiplier) {
 
 int hw_engine_disable(HWEngine *e) {
     if (!e) return 0;
+    if (recover_world_transition(e) && e->world_recovery && e->owns_write) return 0;
     if (!e->owns_write) {
         e->active = false;
         e->multiplier = 1;
@@ -1716,11 +1909,6 @@ int hw_engine_disable(HWEngine *e) {
     return 1;
 }
 
-static void pause_all_effects(HWEngine *e) {
-    e->active = e->climb_active = e->fly_active = false;
-    e->ready = e->climb_ready = e->fly_ready = false;
-}
-
 int hw_engine_tick(HWEngine *e) {
     if (!e) return 0;
     if (!e->attached) return 1;
@@ -1737,6 +1925,7 @@ int hw_engine_tick(HWEngine *e) {
         drop_connection(e);
         return message(e, ended ? "Игра закрыта. Выбери запущенный клиент." : "Процесс игры изменился. Эффекты выключены.");
     }
+    if (recover_world_transition(e)) return !hw_engine_has_pending_restore(e);
     refresh_position_scope_tick(e);
     bool speed_pending = e->owns_write && !e->active;
     bool climb_pending = e->climb_owns_write && !e->climb_active;
@@ -1761,6 +1950,7 @@ int hw_engine_tick(HWEngine *e) {
                  * Permit a short read-only retry window before pausing. */
                 if (++e->missing_context_ticks < 3) return 1;
                 pause_all_effects(e);
+                e->world_recovery = true;
                 return message(e, "Данные персонажа временно недоступны. Ожидаю подтверждения возврата настроек.");
             }
             e->missing_context_ticks = 0;
@@ -1819,6 +2009,8 @@ int hw_engine_tick(HWEngine *e) {
 
 int hw_engine_detach(HWEngine *e) {
     if (!e) return 0;
+    if (recover_world_transition(e) && e->world_recovery
+        && (e->owns_write || e->climb_owns_write || e->fly_owns_write)) return 0;
     HWCleanupResult cleaned = restore_owned(e);
     HWCleanupResult climb_cleaned = restore_climb_owned(e);
     HWCleanupResult fly_cleaned = restore_fly_owned(e);
@@ -1859,6 +2051,7 @@ int hw_engine_has_fly_pending_restore(const HWEngine *e) { return e && e->fly_ow
 int hw_engine_set_fly(HWEngine *e, int enabled) {
     if (!e) return 0;
     if (!enabled) {
+        if (recover_world_transition(e) && e->world_recovery && e->fly_owns_write) return 0;
         HWCleanupResult cleaned = restore_fly_owned(e);
         e->fly_active = false;
         if (cleaned == HW_CLEAN_UNCONFIRMED) {
@@ -1902,6 +2095,7 @@ int hw_engine_set_fly(HWEngine *e, int enabled) {
 int hw_engine_set_climb(HWEngine *e, int enabled) {
     if (!e) return 0;
     if (!enabled) {
+        if (recover_world_transition(e) && e->world_recovery && e->climb_owns_write) return 0;
         HWCleanupResult cleaned = restore_climb_owned(e);
         e->climb_active = false;
         if (cleaned == HW_CLEAN_UNCONFIRMED) {
@@ -1988,6 +2182,9 @@ static HWEngine *fixture_engine(HWTestTarget *target) {
     }
     observe_speeds(e, e->row);
     e->climb_original = e->climb_own = float_word(1);
+    HWWorldScope scope;
+    assert(world_scope(e, &e->player, &scope));
+    observe_world_scope(e, &scope);
     return e;
 }
 
@@ -2208,10 +2405,9 @@ static void effect_lifecycle_fixtures(void) {
     target.player.activeGUID[0] = 2;
     unsigned speed_writes = target.speed_writes;
     writes = target.climb_writes;
-    assert(!hw_engine_detach(e));
+    assert(hw_engine_detach(e));
     assert(target.speed_writes == speed_writes && target.climb_writes == writes);
-    assert(hw_engine_has_speed_pending_restore(e) && hw_engine_has_climb_pending_restore(e));
-    target.ended = true;
+    assert(!hw_engine_has_pending_restore(e) && !hw_engine_is_attached(e));
     assert(hw_engine_detach(e));
     assert(target.speed_writes == speed_writes && target.climb_writes == writes);
     hw_engine_destroy(e);
@@ -2431,6 +2627,156 @@ static HWPosition fixture_read_position(HWEngine *e) {
     return position;
 }
 
+static void world_transition_fixtures(void) {
+    HWTestTarget target;
+    HWEngine *e = fixture_engine(&target);
+    HWPosition old = fixture_read_position(e);
+    assert(hw_engine_set_speed(e, 2) && hw_engine_set_climb(e, 1) && hw_engine_set_fly(e, 1));
+    target.player.objectContext += 0x1000;
+    target.mapID = 571;
+    assert(hw_engine_tick(e) && hw_engine_is_attached(e) && hw_engine_is_ready(e));
+    assert(!hw_engine_is_active(e) && !hw_engine_is_climb_active(e) && !hw_engine_is_fly_active(e));
+    assert(!hw_engine_has_pending_restore(e) && !e->world_recovery);
+    assert(e->player.objectContext == target.player.objectContext && e->observed_map == 571);
+    assert(fixture_word(&target, 0x23c) == float_word(7)
+        && fixture_word(&target, 0x250) == float_word(7)
+        && fixture_word(&target, 0x2ec) == float_word(1) && !(fixture_flags(&target) & HW_CAN_FLY));
+    assert(!hw_engine_teleport(e, &old) && !target.position_writes);
+    old = fixture_read_position(e);
+    assert(old.mapID == 571);
+    assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1));
+    target.mapID = 0; /* Valid map zero; no pointer/context change. */
+    assert(hw_engine_tick(e) && hw_engine_is_ready(e) && !hw_engine_has_pending_restore(e));
+    assert(!hw_engine_is_active(e) && !hw_engine_is_fly_active(e) && e->observed_map == 0);
+    assert(!hw_engine_teleport(e, &old) && !target.position_writes);
+    assert(fixture_read_position(e).mapID == 0);
+    assert(hw_engine_detach(e)); hw_engine_destroy(e);
+
+    /* Boarding and leaving a ship/zeppelin are world-scope handoffs even when
+     * map, physical allocation and root metadata remain unchanged. */
+    e = fixture_engine(&target);
+    assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1));
+    old = fixture_read_position(e);
+    uint64_t parent[2] = {0x1234, 0x5678};
+    memcpy(target.bytes + fixture_profile()->parentGUIDOffset, parent, sizeof(parent));
+    assert(hw_engine_tick(e) && hw_engine_is_ready(e) && !hw_engine_has_pending_restore(e));
+    assert(!hw_engine_is_active(e) && !hw_engine_is_fly_active(e));
+    assert(!hw_engine_read_position(e, &old));
+    unsigned speed_writes = target.speed_writes, fly_writes = target.fly_writes;
+    memset(target.bytes + fixture_profile()->parentGUIDOffset, 0, sizeof(parent));
+    assert(hw_engine_tick(e) && hw_engine_is_ready(e) && !hw_engine_has_pending_restore(e));
+    assert(target.speed_writes == speed_writes && target.fly_writes == fly_writes);
+    assert(fixture_read_position(e).mapID == 0 && !target.position_writes);
+    assert(hw_engine_detach(e)); hw_engine_destroy(e);
+
+    /* A fully verified replacement actor retires old ownership without any
+     * write to the reused/new current object. Its baselines are read afresh. */
+    e = fixture_engine(&target);
+    assert(hw_engine_set_speed(e, 2) && hw_engine_set_climb(e, 1) && hw_engine_set_fly(e, 1));
+    target.player.activeGUID[0] = 2;
+    target.player.player += 0x1000;
+    memcpy(target.bytes + fixture_offset(0x238), client_baseline_row, sizeof(client_baseline_row));
+    uint32_t scalar = float_word(1);
+    memcpy(target.bytes + fixture_offset(0x2ec), &scalar, sizeof(scalar));
+    uint64_t flags = fixture_profile()->touchingGroundMask;
+    memcpy(target.bytes + fixture_profile()->flagsOffset, &flags, sizeof(flags));
+    unsigned char replacement[sizeof(target.bytes)];
+    memcpy(replacement, target.bytes, sizeof(replacement));
+    speed_writes = target.speed_writes; fly_writes = target.fly_writes;
+    unsigned climb_writes = target.climb_writes;
+    assert(hw_engine_tick(e) && hw_engine_is_ready(e) && !hw_engine_has_pending_restore(e));
+    assert(!hw_engine_is_active(e) && !hw_engine_is_climb_active(e) && !hw_engine_is_fly_active(e));
+    assert(!memcmp(target.bytes, replacement, sizeof(replacement)));
+    assert(target.speed_writes == speed_writes && target.fly_writes == fly_writes
+        && target.climb_writes == climb_writes && e->player.player == target.player.player);
+    assert(hw_engine_detach(e)); hw_engine_destroy(e);
+
+    /* Missing or disagreeing roots cannot authorize retirement or a write. A
+     * surviving owner is cleaned up only once a stable world returns. */
+    e = fixture_engine(&target);
+    assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1));
+    speed_writes = target.speed_writes; fly_writes = target.fly_writes;
+    target.unstable = true;
+    assert(hw_engine_tick(e) && hw_engine_tick(e));
+    assert(!hw_engine_tick(e) && hw_engine_has_pending_restore(e));
+    assert(target.speed_writes == speed_writes && target.fly_writes == fly_writes);
+    target.unstable = false;
+    assert(hw_engine_tick(e) && hw_engine_is_ready(e) && !hw_engine_has_pending_restore(e));
+    assert(!hw_engine_is_active(e) && !hw_engine_is_fly_active(e));
+    assert(hw_engine_detach(e)); hw_engine_destroy(e);
+
+    e = fixture_engine(&target);
+    assert(hw_engine_set_speed(e, 2));
+    target.player.objectContext += 0x1000;
+    target.change_context_identity_read = target.identity_reads + 2;
+    speed_writes = target.speed_writes;
+    assert(recover_world_transition(e) && e->owns_write && hw_engine_has_pending_restore(e)
+        && !hw_engine_is_active(e) && target.speed_writes == speed_writes);
+    assert(hw_engine_tick(e) && hw_engine_is_ready(e) && !hw_engine_has_pending_restore(e));
+    assert(hw_engine_detach(e)); hw_engine_destroy(e);
+
+    e = fixture_engine(&target);
+    assert(hw_engine_set_speed(e, 2));
+    target.player.objectContext += 0x1000;
+    target.hash_changed = true;
+    speed_writes = target.speed_writes;
+    assert(recover_world_transition(e) && e->owns_write && hw_engine_has_pending_restore(e)
+        && !hw_engine_is_active(e) && target.speed_writes == speed_writes);
+    target.hash_changed = false;
+    assert(hw_engine_tick(e) && hw_engine_is_ready(e) && !hw_engine_has_pending_restore(e));
+    assert(hw_engine_detach(e)); hw_engine_destroy(e);
+
+    /* Server replacement of nonowned anchors and both speed values proves
+     * that our old words are gone. Read-only release must not require the
+     * old row geometry or keep a phantom restore pending forever. */
+    e = fixture_engine(&target);
+    assert(hw_engine_set_speed(e, 2));
+    target.player.objectContext += 0x1000;
+    uint32_t reset = float_word(7);
+    memcpy(target.bytes + fixture_offset(0x23c), &reset, sizeof(reset));
+    memcpy(target.bytes + fixture_offset(0x250), &reset, sizeof(reset));
+    uint32_t changed_anchor = baseline_row[3];
+    memcpy(target.bytes + fixture_offset(0x244), &changed_anchor, sizeof(changed_anchor));
+    speed_writes = target.speed_writes;
+    assert(hw_engine_tick(e) && hw_engine_is_ready(e) && !hw_engine_has_pending_restore(e));
+    assert(!hw_engine_is_active(e) && target.speed_writes == speed_writes);
+    assert(e->row[3] == changed_anchor && fixture_word(&target, 0x23c) == reset
+        && fixture_word(&target, 0x250) == reset);
+    assert(hw_engine_detach(e)); hw_engine_destroy(e);
+
+    /* Same-owner cleanup failure remains owned and retryable through the new
+     * context; it must not be mistaken for a replaced allocation. */
+    e = fixture_engine(&target);
+    assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1));
+    target.player.objectContext += 0x1000;
+    target.fail_speed_write = true;
+    assert(!hw_engine_tick(e) && hw_engine_has_speed_pending_restore(e));
+    assert(!hw_engine_has_fly_pending_restore(e) && !(fixture_flags(&target) & HW_CAN_FLY));
+    assert(fixture_word(&target, 0x23c) == float_word(14));
+    fly_writes = target.fly_writes;
+    target.fail_speed_write = false;
+    assert(hw_engine_tick(e) && hw_engine_is_ready(e) && !hw_engine_has_pending_restore(e));
+    assert(fixture_word(&target, 0x23c) == float_word(7) && target.fly_writes == fly_writes);
+    assert(hw_engine_detach(e)); hw_engine_destroy(e);
+
+    /* Native airborne flight is never forcibly stopped during a context
+     * transition. Its real ownership persists until a verified landing. */
+    e = fixture_engine(&target);
+    assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1));
+    flags = (fixture_flags(&target) | HW_FLYING) & ~fixture_profile()->touchingGroundMask;
+    memcpy(target.bytes + fixture_profile()->flagsOffset, &flags, sizeof(flags));
+    target.player.objectContext += 0x1000;
+    fly_writes = target.fly_writes;
+    assert(!hw_engine_tick(e) && hw_engine_has_fly_pending_restore(e));
+    assert(target.fly_writes == fly_writes && fixture_flags(&target) == flags);
+    flags = (flags & ~HW_FLYING) | fixture_profile()->touchingGroundMask;
+    memcpy(target.bytes + fixture_profile()->flagsOffset, &flags, sizeof(flags));
+    assert(hw_engine_tick(e) && hw_engine_is_ready(e) && !hw_engine_has_pending_restore(e));
+    assert(!hw_engine_is_fly_active(e) && !(fixture_flags(&target) & HW_CAN_FLY));
+    assert(hw_engine_detach(e)); hw_engine_destroy(e);
+    test_target = NULL;
+}
+
 static void position_lifecycle_fixtures(void) {
     HWTestTarget target;
     HWEngine *e = fixture_engine(&target);
@@ -2476,15 +2822,17 @@ static void position_lifecycle_fixtures(void) {
     assert(hw_engine_detach(e) && target.position_writes == 1);
     hw_engine_destroy(e);
 
-    /* Map ID changes invalidate only teleport bookmarks, including map zero.
-     * Existing rate/permission ownership remains independent. */
+    /* Map changes invalidate bookmarks, conditionally restore owned movement
+     * changes and bind the verified destination with all effects switched off. */
     e = fixture_engine(&target);
     assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1));
     start = fixture_read_position(e);
     ++target.mapID;
     assert(hw_engine_tick(e));
     assert(hw_engine_position_generation(e) != start.generation && !hw_engine_is_teleport_ready(e));
-    assert(hw_engine_is_active(e) && hw_engine_is_fly_active(e));
+    assert(!hw_engine_is_active(e) && !hw_engine_is_fly_active(e)
+        && hw_engine_is_ready(e) && !hw_engine_has_pending_restore(e));
+    assert(fixture_word(&target, 0x23c) == float_word(7) && !(fixture_flags(&target) & HW_CAN_FLY));
     assert(!hw_engine_teleport(e, &start) && !target.position_writes);
     destination = fixture_read_position(e);
     assert(destination.mapID == 1 && destination.generation > start.generation);
@@ -2665,6 +3013,7 @@ static void capability_and_extra_word_fixtures(void) {
     effect_lifecycle_fixtures();
     flight_lifecycle_fixtures();
     paired_speed_lifecycle_fixtures();
+    world_transition_fixtures();
     position_lifecycle_fixtures();
 
     e = fixture_engine(&target);
@@ -2741,6 +3090,7 @@ static void midnight_profile_fixtures(void) {
         effect_lifecycle_fixtures();
         flight_lifecycle_fixtures();
         paired_speed_lifecycle_fixtures();
+        world_transition_fixtures();
         position_lifecycle_fixtures();
     }
 }
@@ -2824,6 +3174,7 @@ int main(void) {
         effect_lifecycle_fixtures();
         flight_lifecycle_fixtures();
         paired_speed_lifecycle_fixtures();
+        world_transition_fixtures();
         position_lifecycle_fixtures();
     }
     capability_and_extra_word_fixtures();

@@ -54,7 +54,16 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Localization tests did not compile.' }
     & $LocalizationExe
     if ($LASTEXITCODE -ne 0) { throw 'Localization tests failed.' }
-    Write-Host 'Windows backend, localization and bilingual catalog tests passed.'
+    $CatalogExe = Join-Path $BuildDirectory 'catalog-tests.exe'
+    & $SwiftCompiler -swift-version 5 -module-cache-path (Join-Path $BuildDirectory 'swift-cache') `
+        -import-objc-header (Join-Path $PSScriptRoot 'windows\WindowsBridge.h') `
+        (Join-Path $PSScriptRoot 'Localization.swift') (Join-Path $PSScriptRoot 'TeleportCatalog.swift') `
+        (Join-Path $ProjectRoot 'tests\TeleportCatalogTests.swift') $PreferencesObject -ladvapi32 -o $CatalogExe
+    if ($LASTEXITCODE -ne 0) { throw 'Catalog persistence tests did not compile.' }
+    & $CatalogExe (Join-Path $ProjectRoot 'resources\TeleportLocations.json')
+    if ($LASTEXITCODE -ne 0) { throw 'Catalog persistence tests failed.' }
+    Write-Host 'Windows backend, localization, bilingual catalog and persistence tests passed.'
+
 } finally {
     if ($OwnBuildDirectory -and (Test-Path $BuildDirectory)) { Remove-Item $BuildDirectory -Recurse -Force }
 }

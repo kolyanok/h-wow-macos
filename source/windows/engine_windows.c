@@ -47,6 +47,7 @@ typedef struct HWTestMemory {
     struct { uintptr_t address; size_t size; unsigned char *bytes; } regions[32];
     size_t region_count;
     void (*before_read)(struct HWTestMemory *, uintptr_t address, size_t size);
+    void (*before_snapshot)(struct HWTestMemory *);
 } HWTestMemory;
 #endif
 
@@ -59,8 +60,9 @@ struct HWEngine {
     uintptr_t image_base;
     const HWWindowsClientProfile *profile;
     HWSnapshot bound;
-    bool attached, ready, english, position_read;
+    bool attached, ready, english, position_read, recovering_scope;
     bool speed_active, speed_restore, fly_active, fly_restore, fly_withdrawn;
+    bool speed_uncertain;
     bool fly_original;
     float multiplier, original_run, original_flight, written_run, written_flight;
     float previous_run, previous_flight;
@@ -113,6 +115,15 @@ static bool same_player(const HWSnapshot *a, const HWSnapshot *b) {
         && a->world_context == b->world_context && a->object_manager == b->object_manager
         && a->handle_slot == b->handle_slot && a->descriptor == b->descriptor
         && a->object_handle == b->object_handle && a->handle_flags == b->handle_flags;
+}
+
+/* World/container metadata may change while the same movement allocation is
+ * retained. Only a fresh resolver snapshot may prove this physical owner. */
+static bool same_movement_owner(const HWSnapshot *a, const HWSnapshot *b) {
+    return a->player == b->player && a->movement == b->movement
+        && a->guid[0] == b->guid[0] && a->guid[1] == b->guid[1]
+        && a->object_handle == b->object_handle && a->handle_flags == b->handle_flags
+        && a->descriptor == b->descriptor;
 }
 
 static bool process_alive(const HWEngine *e) {
@@ -468,6 +479,7 @@ static bool snapshot(HWEngine *e, HWSnapshot *out) {
     HWSnapshot s = {0};
 #ifdef HW_WINDOWS_ENGINE_TEST
     if (e->test && !e->test->raw_mode) {
+        if (e->test->before_snapshot) e->test->before_snapshot(e->test);
         s = e->test->snapshot;
     } else
 #endif
@@ -551,32 +563,74 @@ static void invalidate_position(HWEngine *e) {
     if (++e->generation == 0) ++e->generation;
 }
 
+static void suspend_scope(HWEngine *e) {
+    if (!e->recovering_scope) invalidate_position(e);
+    e->recovering_scope = true;
+    e->ready = false;
+    if (e->speed_active) e->speed_restore = true;
+    if (e->fly_active) e->fly_restore = true;
+}
+
+/* A missing read is not proof that an owned allocation disappeared. Wait for
+ * two fresh, matching current-world snapshots before retiring any ownership.
+ * Retained physical owners keep their exact-value restoration records; a new
+ * owner never receives writes based on the previous owner's saved values. */
+static bool recover_scope(HWEngine *e) {
+    if (!e || !e->recovering_scope) return e && e->ready;
+    HWSnapshot first, second;
+    if (!process_identity(e) || !snapshot(e, &first) || !snapshot(e, &second)
+        || !same_player(&first, &second) || first.map != second.map
+        || memcmp(first.transport, second.transport, sizeof(first.transport))) return false;
+    bool retained = same_movement_owner(&e->bound, &second);
+    if (!retained) {
+        e->speed_active = e->speed_restore = e->speed_uncertain = false;
+        e->fly_active = e->fly_restore = e->fly_withdrawn = false;
+        e->fly_original = false;
+        e->original_run = second.run;
+        e->original_flight = second.flight;
+        e->written_run = e->written_flight = 0;
+        e->previous_run = e->previous_flight = 0;
+    }
+    e->bound = second;
+    e->position_read = false;
+    e->recovering_scope = false;
+    e->ready = true;
+    message(e, retained && (e->speed_restore || e->fly_restore)
+                ? "Связь после перехода восстановлена. Выключаю собственные изменения движения."
+                : "Связь после перехода восстановлена. Функции выключены; считай позицию заново.",
+            retained && (e->speed_restore || e->fly_restore)
+                ? "Connection restored after transition. Restoring owned movement changes."
+                : "Connection restored after transition. Features are off; read the position again.");
+    return true;
+}
+
 static bool bound_snapshot(HWEngine *e, HWSnapshot *out) {
     if (!e || !e->ready) return false;
     if (!snapshot(e, out)) {
-        invalidate_position(e);
+        suspend_scope(e);
         message(e, "Данные персонажа временно недоступны. Ожидаю подтверждённого состояния.",
                 "Character data is temporarily unavailable. Waiting for a verified state.");
         return false;
     }
     if (!same_player(&e->bound, out)) {
-        if (e->ready) {
-            e->ready = false;
-            invalidate_position(e);
-            if (e->speed_active) e->speed_restore = true;
-            if (e->fly_active) e->fly_restore = true;
-            message(e, "Мир или персонаж изменился. Повтори поиск и чтение координат.",
-                    "The world or character changed. Search again, then read the coordinates.");
-        }
+        suspend_scope(e);
+        message(e, "Мир или персонаж изменился. Ожидаю подтверждённого состояния после перехода.",
+                "The world or character changed. Waiting for a verified post-transition state.");
+        return false;
+    }
+    if ((e->speed_active || e->speed_restore || e->fly_active || e->fly_restore)
+        && (e->bound.map != out->map
+            || memcmp(e->bound.transport, out->transport, sizeof(out->transport)))) {
+        suspend_scope(e);
         return false;
     }
     if (e->bound.map != out->map) {
-        /* Zoning invalidates coordinate tokens but does not turn the same
-         * allocation/GUID into a different player. Owned speed/flight fields
-         * can still be conditionally restored through this verified identity. */
+        /* With no owned effects, zoning only invalidates coordinate tokens.
+         * Active effects use the confirmed recovery/cleanup path above. */
         e->bound.map = out->map;
         invalidate_position(e);
     }
+    memcpy(e->bound.transport, out->transport, sizeof(e->bound.transport));
     return true;
 }
 
@@ -721,6 +775,7 @@ static void close_connection(HWEngine *e) {
     }
     e->process = e->image_file = NULL;
     e->attached = e->ready = false;
+    e->recovering_scope = e->speed_uncertain = false;
     e->pid = 0;
     e->profile = NULL;
     e->image_base = 0;
@@ -786,6 +841,19 @@ int hw_engine_attach(HWEngine *e, int32_t pid) {
 
 int hw_engine_discover(HWEngine *e, HWProgressCallback callback, void *context) {
     if (!e || !e->attached || cancelled(e)) return 0;
+    if (e->ready && (e->speed_active || e->speed_restore || e->fly_active || e->fly_restore)) {
+        HWSnapshot current;
+        (void)bound_snapshot(e, &current);
+    }
+    if (e->recovering_scope) {
+        if (!recover_scope(e)) {
+            message(e, "Переход ещё не завершён. Ожидаю персонажа; функции не включаются повторно.",
+                    "The transition is not complete. Waiting for the character; features will stay off.");
+            return 0;
+        }
+        if (e->speed_restore) (void)hw_engine_disable(e);
+        if (e->fly_restore) (void)hw_engine_set_fly(e, 0);
+    }
     if (e->speed_active || e->fly_active || e->speed_restore || e->fly_restore) {
         message(e, "Сначала верни исходные настройки движения.", "Restore the original movement settings first.");
         return 0;
@@ -840,9 +908,13 @@ static bool write_speed_field(HWEngine *e, bool flight, float expected, float va
     uintptr_t address;
     uint32_t offset = flight ? e->profile->flight_speed_offset : e->profile->run_speed_offset;
     float actual;
-    return add_address(s.movement, offset, &address)
-        && write_exact(e, address, sizeof(value), &value, restoration)
-        && read_exact(e, address, sizeof(actual), &actual) && same_float(actual, value);
+    if (!add_address(s.movement, offset, &address)) return false;
+    if (!write_exact(e, address, sizeof(value), &value, restoration)
+        || !read_exact(e, address, sizeof(actual), &actual) || !same_float(actual, value)) {
+        e->speed_uncertain = true;
+        return false;
+    }
+    return true;
 }
 
 int hw_engine_set_speed(HWEngine *e, float multiplier) {
@@ -881,7 +953,12 @@ int hw_engine_set_speed(HWEngine *e, float multiplier) {
         return 0;
     }
     e->speed_restore = false;
+    e->speed_uncertain = false;
     e->speed_active = true;
+    /* Previous values belong only to an interrupted transaction. Once both
+     * new fields are confirmed, historical multipliers are no longer owned. */
+    e->previous_run = e->original_run;
+    e->previous_flight = e->original_flight;
     e->multiplier = multiplier;
     message(e, "Ускорение бега и полёта включено: ×%.2g.", "Run and flight speed boost enabled: ×%.2g.", multiplier);
     return 1;
@@ -889,15 +966,23 @@ int hw_engine_set_speed(HWEngine *e, float multiplier) {
 
 int hw_engine_disable(HWEngine *e) {
     if (!e) return 0;
+    if (!process_alive(e)) { e->speed_active = e->speed_restore = e->speed_uncertain = false; return 1; }
+    if (e->ready && (e->speed_active || e->speed_restore)) {
+        HWSnapshot current;
+        (void)bound_snapshot(e, &current);
+    }
+    if (e->recovering_scope && !recover_scope(e)) {
+        if (e->speed_active) e->speed_restore = true;
+        return !e->speed_active && !e->speed_restore;
+    }
     if (!e->speed_active && !e->speed_restore) return 1;
-    if (!process_alive(e)) { e->speed_active = e->speed_restore = false; return 1; }
     HWSnapshot s;
     if (!speed_values(e, &s)) { e->speed_restore = true; return 0; }
-    bool uncertain_write = e->speed_restore;
+    bool uncertain_write = e->speed_uncertain;
     bool run_known = same_float(s.run, e->written_run) || same_float(s.run, e->original_run)
-        || (uncertain_write && same_float(s.run, e->previous_run));
+        || same_float(s.run, e->previous_run);
     bool flight_known = same_float(s.flight, e->written_flight) || same_float(s.flight, e->original_flight)
-        || (uncertain_write && same_float(s.flight, e->previous_flight));
+        || same_float(s.flight, e->previous_flight);
     bool run_ok = run_known ? (same_float(s.run, e->original_run)
         || write_speed_field(e, false, s.run, e->original_run, true)) : !uncertain_write;
     bool flight_ok = flight_known ? (same_float(s.flight, e->original_flight)
@@ -908,7 +993,7 @@ int hw_engine_disable(HWEngine *e) {
                 "Speed restoration is not confirmed. Try turning it off again.");
         return 0;
     }
-    e->speed_active = e->speed_restore = false;
+    e->speed_active = e->speed_restore = e->speed_uncertain = false;
     if (!run_known || !flight_known) {
         message(e, "Скорость изменена игрой. Её значения не перезаписывались; остальные собственные изменения возвращены.",
                 "The game changed a speed value. Its value was not overwritten; remaining owned changes were restored.");
@@ -976,13 +1061,21 @@ int hw_engine_set_fly(HWEngine *e, int enabled) {
                 "Flight is unavailable: the Windows flight profile is not verified.");
         return 0;
     }
+    if (!process_alive(e)) { e->fly_active = e->fly_restore = false; return enabled ? 0 : 1; }
+    if (!enabled && e->ready && (e->fly_active || e->fly_restore)) {
+        HWSnapshot current;
+        (void)bound_snapshot(e, &current);
+    }
+    if (!enabled && e->recovering_scope && !recover_scope(e)) {
+        if (e->fly_active) e->fly_restore = true;
+        return !e->fly_active && !e->fly_restore;
+    }
     if (enabled && e->fly_restore) {
         message(e, "Сначала заверши возврат исходного разрешения полёта.",
                 "Finish restoring the original flight permission first.");
         return 0;
     }
     if (!enabled && !e->fly_active && !e->fly_restore) return 1;
-    if (!process_alive(e)) { e->fly_active = e->fly_restore = false; return enabled ? 0 : 1; }
     HWSnapshot s;
     if ((enabled && cancelled(e)) || !bound_snapshot(e, &s)) {
         if (!enabled) e->fly_restore = true;
@@ -1106,9 +1199,12 @@ int hw_engine_tick(HWEngine *e) {
                 "The process or client file changed. Old addresses will not be used.");
         return 0;
     }
+    if (e->recovering_scope && !recover_scope(e)) return 1;
     if (!e->ready) return 1;
     HWSnapshot s;
-    if (!bound_snapshot(e, &s)) return 0;
+    if (!bound_snapshot(e, &s)) {
+        if (!e->recovering_scope || !recover_scope(e) || !bound_snapshot(e, &s)) return 1;
+    }
     if (e->speed_active && !e->speed_restore
         && (!same_float(s.run, e->written_run) || !same_float(s.flight, e->written_flight))) {
         (void)hw_engine_disable(e);

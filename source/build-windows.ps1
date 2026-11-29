@@ -85,7 +85,7 @@ try {
         '-module-cache-path', (Join-Path $BuildDirectory 'swift-cache'),
         '-Xcc', '-DUNICODE', '-Xcc', '-D_UNICODE', '-Xcc', '-D_WIN32_WINNT=0x0A00',
         '-import-objc-header', (Join-Path $PSScriptRoot 'windows\WindowsBridge.h'),
-        (Join-Path $PSScriptRoot 'Localization.swift'), (Join-Path $PSScriptRoot 'windows\App.swift'),
+        (Join-Path $PSScriptRoot 'Localization.swift'), (Join-Path $PSScriptRoot 'TeleportCatalog.swift'), (Join-Path $PSScriptRoot 'windows\App.swift'),
         $BackendObject, $UIObject, $PreferencesObject, '-o', $ExePath,
         '-Xlinker', '/SUBSYSTEM:WINDOWS', '-Xlinker', '/ENTRY:mainCRTStartup',
         '-luser32', '-lgdi32', '-lcomctl32', '-lbcrypt', '-lversion', '-lpsapi', '-ladvapi32')
@@ -95,8 +95,8 @@ try {
     @'
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="0.10.0.0" processorArchitecture="amd64" name="HWoW.Windows.Preview" type="win32"/>
-  <description>H-WoW for Windows (experimental preview)</description>
+  <assemblyIdentity version="0.10.0.0" processorArchitecture="amd64" name="HWoW.Windows" type="win32"/>
+  <description>H-WoW for Windows (release candidate)</description>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges><requestedExecutionLevel level="asInvoker" uiAccess="false"/></requestedPrivileges></security></trustInfo>
   <dependency><dependentAssembly><assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="amd64" publicKeyToken="6595b64144ccf1df" language="*"/></dependentAssembly></dependency>
   <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1"><application><supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/></application></compatibility>
@@ -198,8 +198,30 @@ runtime-manifest.json lists the exact bundled DLL files and hashes.
         $RevisionOutput = & git.exe -C $ProjectRoot rev-parse HEAD
         if ($LASTEXITCODE -eq 0) { $Revision = $RevisionOutput.Trim() }
     }
-    @{ platform='Windows'; architecture='x86_64'; channel='experimental'; experimental_writes=[bool]$ExperimentalWrites; source_revision=$Revision; swift_version=$SwiftVersion } |
+    @{ platform='Windows'; architecture='x86_64'; app_version='0.10.0'; channel='release-candidate'; experimental_writes=[bool]$ExperimentalWrites; source_revision=$Revision; swift_version=$SwiftVersion } |
         ConvertTo-Json | Set-Content (Join-Path $StageDirectory 'build-metadata.json') -Encoding utf8
+
+    # The distributable is one native bootstrap with a compressed embedded CAB.
+    # DLLs/resources/licenses stay private in a verified versioned user cache.
+    # Personal teleport overlays live in APPDATA/H-WoW, independently of it.
+    $SingleWork = Join-Path $BuildDirectory 'single'
+    Invoke-Checked (Get-Command python.exe -ErrorAction Stop).Source @(
+        (Join-Path $PSScriptRoot 'windows\package_single_exe.py'), '--directory', $StageDirectory, '--work', $SingleWork)
+    Push-Location $SingleWork
+    try {
+        Invoke-Checked (Get-Command rc.exe -ErrorAction Stop).Source @('/nologo', '/fo', 'payload.res', 'payload.rc')
+    } finally { Pop-Location }
+    $SingleDirectory = Join-Path (Split-Path $OutputDirectory -Parent) 'H-WoW-Windows-x64-single'
+    New-Item -ItemType Directory -Path $SingleDirectory -Force | Out-Null
+    $SingleExe = Join-Path $SingleDirectory 'H-WoW-Windows-x64.exe'
+    Invoke-Checked $ClangCompiler @('--target=x86_64-pc-windows-msvc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
+        '-DUNICODE', '-D_UNICODE', '-D_WIN32_WINNT=0x0A00', '-D_CRT_SECURE_NO_WARNINGS',
+        '-fms-runtime-lib=static', '-I', $SingleWork, (Join-Path $PSScriptRoot 'windows\single_exe_launcher.c'),
+        (Join-Path $SingleWork 'payload.res'), '-o', $SingleExe, '-Wl,/SUBSYSTEM:WINDOWS', '-Wl,/ENTRY:wWinMainCRTStartup',
+        '-lcabinet', '-lbcrypt', '-lshell32', '-lole32', '-luuid', '-luser32')
+    Invoke-Checked (Get-Command mt.exe -ErrorAction Stop).Source @('-nologo', '-manifest', $ManifestPath, "-outputresource:$SingleExe;#1")
+    Copy-Item (Join-Path $SingleWork 'single-exe-manifest.json') $SingleDirectory -Force
+    Write-Host "Built single-file application: $SingleExe"
 
     if (Test-Path $OutputDirectory) {
         if (-not (Test-Path (Join-Path $OutputDirectory '.hwow-build-output'))) {

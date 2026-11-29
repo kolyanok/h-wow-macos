@@ -1,14 +1,16 @@
-# H-WoW for macOS
+# H-WoW for macOS and Windows
 
-Native macOS movement tool for selected WoW Forever and Firestorm Midnight clients. Built with Swift/AppKit and a C11 engine. The app supports **English and Russian**, including controls, status messages and the teleport catalog.
+Movement tool for selected WoW Forever and Firestorm Midnight clients. The macOS interface uses Swift/AppKit; the Windows interface uses Swift with native Win32 controls. Each platform has its own C11 process engine. Both interfaces support **English and Russian**, including controls, status messages and the shared teleport catalog.
 
 Based on **H-WoW by [Spiider11](https://www.ownedcore.com/forums/members/422850-spiider11.html)**. See the [original H-WoW thread on OwnedCore](https://www.ownedcore.com/forums/world-of-warcraft/world-of-warcraft-emulator-servers/wow-emu-programs/328724-h-wow-emulator-hack-4-0-6a-4-1-0-a.html). Credit for the original H-WoW project belongs to Spiider11.
 
-**[Download the latest app](https://github.com/kolyanok/h-wow-macos/releases/latest)**
+**[Download the latest published release](https://github.com/kolyanok/h-wow-macos/releases/latest)**. Windows release-candidate packaging and exact supported Windows clients are documented in [WINDOWS.md](WINDOWS.md).
 
 <img src="docs/images/h-wow-macos-en.png" alt="H-WoW 0.9.2 English interface on macOS" width="520">
 
 ## Requirements and supported clients
+
+The following table describes the macOS client profiles. Windows x64 has separate profiles for Forever **1.60.1.70888** and Firestorm Midnight **12.0.7.68974**; see [WINDOWS.md](WINDOWS.md).
 
 - macOS 14 or later and an Apple Silicon Mac.
 - An already-running **ARM64** game client. Intel and Rosetta game processes are not supported.
@@ -36,6 +38,9 @@ Both English and Russian destination names remain searchable in either interface
 - Manual **same-map teleports** and three temporary saved positions.
 - Searchable teleport catalog with **99 records: 31 Forever and 68 Midnight**, including capitals, travel points and notable places. One historical Midnight GM-island record is intentionally unavailable.
 - Russian and English destination search, category filters and map filters.
+- Add, edit and delete permanent personal teleport destinations. Changes to bundled destinations are stored as user overrides; a bundled destination can be restored to its default.
+- Personal catalog changes are stored outside the application, so replacing the app or the Windows EXE preserves them.
+- After a verified world transition, movement effects stop and the current character can be found again. Temporary loading states keep restoration pending until the character can be verified.
 - Attempts to restore its movement changes when disabled, disconnected or closed normally.
 
 The tool reads and writes the selected running game process. It does not modify installed game files or launch the game.
@@ -61,6 +66,12 @@ The following describes behavior reported by the author during live use, rather 
 4. Wait for the active character and movement fields to be identified, then use the available controls.
 5. For a teleport, read the current position first, select a destination on the **current map**, fill the fields and use the separate teleport button. Make an ordinary movement afterward so the client can update its position.
 
+## Permanent teleport destinations
+
+Use **Add** in the catalog to create a permanent destination. The form starts with the last read position when one is available; map ID and XYZ can also be entered manually. Select a row to edit or delete it. Changing a preset creates a personal override; resetting it restores the bundled values. Personal destinations can be assigned to Forever, Midnight or both client families.
+
+The per-user file is `~/Library/Application Support/H-WoW/teleports.json` on macOS and `%APPDATA%\H-WoW\teleports.json` on Windows. Keep this file when moving or updating the application. Save failures leave the entered form intact; if another instance changed the file, reload before saving again. The packaged catalog is never rewritten by the editor.
+
 ## Current limitations
 
 - A teleport changes XYZ once; it cannot change the map ID. Use normal portals or transports to move between maps, then read the current position again.
@@ -68,12 +79,13 @@ The following describes behavior reported by the author during live use, rather 
 - The fly hack does not work on Firestorm. Combining the speed hack with a flying mount on Firestorm causes disconnects and bans, as reported above.
 - Wall climb is currently nonfunctional across servers.
 - Saved positions belong to the current character/map session and reset when that context changes.
+- The three temporary session slots are separate from permanent catalog destinations.
 - Movement restoration can require landing or a retry. Force-quitting cannot run cleanup. Teleports are never rolled back on exit.
 - Catalog coordinates retain their database provenance; every destination has not been tested live on each server.
 
 ## Build and test
 
-An experimental Swift Windows target is being developed separately. See [WINDOWS.md](WINDOWS.md) for its exact client target, current limitations and build instructions.
+The Windows target has its own interface and process engine in the same repository. Its release-candidate build produces one self-contained EXE that includes the Swift runtime, catalog and notices. The launcher unpacks the runtime into a per-user cache before starting the interface. See [WINDOWS.md](WINDOWS.md) for build and validation instructions.
 
 Install Apple's Command Line Tools, then run from the repository root:
 
@@ -97,9 +109,13 @@ Developer JSON diagnostics are disabled by default. Set `HWOW_DIAGNOSTIC_DIR` to
 
 | Path | Contents |
 | --- | --- |
-| `source/App.swift` | AppKit interface and teleport catalog loader |
+| `source/App.swift` | macOS AppKit interface |
+| `source/windows/App.swift` | Windows Swift interface with native Win32 controls |
+| `source/TeleportCatalog.swift` | Shared catalog model, user overrides and permanent custom destinations |
 | `source/Localization.swift` | English/Russian interface strings and language preferences |
 | `source/engine.c` | Process checks, movement controls and teleport operations |
+| `source/windows/engine_windows.c` | Windows process checks and movement engine |
+| `source/engine.h` | Shared C API implemented by both platform engines |
 | `source/client70938.c` | Client profiles and player decoding |
 | `resources/TeleportLocations.json` | Destinations and per-record provenance |
 

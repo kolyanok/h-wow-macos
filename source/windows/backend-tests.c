@@ -149,6 +149,21 @@ static void speed_restoration(void) {
     assert(!hw_engine_is_active(e));
     hw_engine_destroy(e);
 
+    /* A successfully superseded multiplier is historical, not still owned.
+     * Preserve a game change to that old numeric value during ordinary off
+     * and during a retained-owner world transition. */
+    for (unsigned transition = 0; transition < 2; ++transition) {
+        e = fixture(&memory);
+        assert(hw_engine_set_speed(e, 2) && hw_engine_set_speed(e, 3));
+        memory.snapshot.run = 14;
+        if (transition) memory.snapshot.world_context = UINT64_C(0x400000);
+        unsigned writes = memory.writes;
+        assert(transition ? hw_engine_tick(e) : hw_engine_disable(e));
+        assert(memory.snapshot.run == 14 && memory.snapshot.flight == 7);
+        assert(memory.writes == writes + 1 && !hw_engine_has_pending_restore(e));
+        hw_engine_destroy(e);
+    }
+
     e = fixture(&memory);
     assert(hw_engine_set_speed(e, 2));
     HWPosition old_position;
@@ -292,9 +307,10 @@ static void flight_and_identity(void) {
     assert(hw_engine_set_speed(e, 2));
     memory.snapshot.guid[0]++;
     writes = memory.writes;
-    assert(!hw_engine_tick(e));
-    assert(hw_engine_has_speed_pending_restore(e));
-    assert(!hw_engine_disable(e));
+    assert(hw_engine_tick(e));
+    assert(hw_engine_is_ready(e) && !hw_engine_has_pending_restore(e));
+    assert(!hw_engine_is_active(e));
+    assert(hw_engine_disable(e));
     assert(memory.writes == writes); /* Never restore into a new character. */
     hw_engine_destroy(e);
 
@@ -304,6 +320,194 @@ static void flight_and_identity(void) {
     assert(!hw_engine_tick(e));
     assert(!hw_engine_is_attached(e) && !hw_engine_has_pending_restore(e));
     hw_engine_destroy(e);
+}
+
+static void churn_recovery_snapshot(HWTestMemory *memory) {
+    memory->snapshot.movement ^= UINT64_C(0x100000);
+}
+
+static unsigned transition_write_guard_visit;
+static bool transition_write_guard_reset;
+static void transition_at_write_guard(HWTestMemory *memory) {
+    if (++transition_write_guard_visit != 2) return;
+    memory->snapshot.world_context = UINT64_C(0x400000);
+    if (transition_write_guard_reset) {
+        memory->snapshot.run = 9;
+        memory->snapshot.flight = 11;
+    }
+}
+
+static void transition_recovery(void) {
+    HWTestMemory memory;
+    HWEngine *e;
+    HWPosition before, after;
+    unsigned writes;
+
+    /* Portal metadata changes can retain the same physical movement owner.
+     * Rebind only fresh identity metadata, then restore exact owned values. */
+    e = fixture(&memory);
+    assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1));
+    assert(hw_engine_read_position(e, &before));
+    memory.snapshot.world_context = UINT64_C(0x400000);
+    writes = memory.writes;
+    assert(!hw_engine_read_position(e, &after));
+    assert(!hw_engine_is_ready(e) && hw_engine_has_pending_restore(e));
+    assert(memory.writes == writes);
+    assert(hw_engine_tick(e));
+    assert(hw_engine_is_ready(e) && !hw_engine_is_active(e) && !hw_engine_is_fly_active(e));
+    assert(!hw_engine_has_pending_restore(e));
+    assert(memory.snapshot.run == 7 && memory.snapshot.flight == 7 && memory.snapshot.flags == 0);
+    assert(memory.writes == writes + 3);
+    assert(hw_engine_read_position(e, &after) && after.generation != before.generation);
+    assert(hw_engine_discover(e, NULL, NULL));
+    hw_engine_destroy(e);
+
+    /* Loading gaps retain the ownership obligation; an invalid or unreadable
+     * root must never make the UI forget active writes or use old pointers. */
+    e = fixture(&memory);
+    assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1));
+    uintptr_t movement = memory.snapshot.movement;
+    memory.snapshot.movement = 0;
+    writes = memory.writes;
+    assert(hw_engine_tick(e));
+    uint64_t suspended_generation = e->generation;
+    assert(!hw_engine_is_ready(e) && hw_engine_has_pending_restore(e));
+    assert(hw_engine_tick(e) && e->generation == suspended_generation);
+    assert(!hw_engine_discover(e, NULL, NULL));
+    assert(!hw_engine_disable(e) && !hw_engine_set_fly(e, 0));
+    assert(memory.writes == writes && e->recovering_scope);
+    memory.snapshot.movement = movement;
+    assert(hw_engine_tick(e));
+    assert(hw_engine_is_ready(e) && !hw_engine_has_pending_restore(e));
+    assert(!hw_engine_is_active(e) && !hw_engine_is_fly_active(e));
+    assert(memory.snapshot.run == 7 && memory.snapshot.flight == 7 && memory.snapshot.flags == 0);
+    hw_engine_destroy(e);
+
+    /* A different verified current allocation never receives the previous
+     * allocation's original speed or flight permission. No stale writes. */
+    e = fixture(&memory);
+    assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1));
+    memory.snapshot.player += UINT64_C(0x100000);
+    memory.snapshot.movement += UINT64_C(0x200000);
+    memory.snapshot.world_context = UINT64_C(0x600000);
+    memory.snapshot.map = 0;
+    memory.snapshot.run = 9; memory.snapshot.flight = 11; memory.snapshot.flags = 8;
+    writes = memory.writes;
+    assert(hw_engine_tick(e));
+    assert(hw_engine_is_ready(e) && !hw_engine_has_pending_restore(e));
+    assert(!hw_engine_is_active(e) && !hw_engine_is_fly_active(e));
+    assert(memory.writes == writes && memory.snapshot.run == 9 && memory.snapshot.flight == 11
+           && memory.snapshot.flags == 8);
+    assert(hw_engine_discover(e, NULL, NULL) && hw_engine_detach(e));
+    assert(memory.writes == writes);
+    hw_engine_destroy(e);
+
+    /* A known object generation change is a new allocation even if its
+     * addresses and character GUID were recycled. Never restore through it. */
+    e = fixture(&memory);
+    assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1));
+    memory.snapshot.object_handle = 55;
+    memory.snapshot.handle_flags = 77;
+    memory.snapshot.run = 9; memory.snapshot.flight = 11; memory.snapshot.flags = 8;
+    writes = memory.writes;
+    assert(hw_engine_tick(e));
+    assert(hw_engine_is_ready(e) && !hw_engine_has_pending_restore(e));
+    assert(!hw_engine_is_active(e) && !hw_engine_is_fly_active(e));
+    assert(memory.writes == writes && memory.snapshot.run == 9 && memory.snapshot.flight == 11
+           && memory.snapshot.flags == 8);
+    hw_engine_destroy(e);
+
+    /* Map-only portals and boarding/leaving a ship/zeppelin are transitions
+     * even if the player and context addresses stay exactly the same. */
+    for (unsigned mode = 0; mode < 3; ++mode) {
+        e = fixture(&memory);
+        if (mode == 2) memory.snapshot.transport[0] = 99;
+        assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1));
+        if (mode == 2) assert(e->bound.transport[0] == 99);
+        assert(hw_engine_read_position(e, &before) || mode == 2);
+        if (mode == 0) memory.snapshot.map = 0;
+        else memory.snapshot.transport[0] = mode == 1 ? 99 : 0;
+        assert(hw_engine_tick(e));
+        assert(hw_engine_is_ready(e) && !hw_engine_has_pending_restore(e));
+        assert(!hw_engine_is_active(e) && !hw_engine_is_fly_active(e));
+        assert(memory.snapshot.run == 7 && memory.snapshot.flight == 7 && memory.snapshot.flags == 0);
+        assert(!e->position_read);
+        hw_engine_destroy(e);
+    }
+
+    /* A client's own speed reset during a transition is not a partial WPM.
+     * Keep external values instead of wedging on a false restoration debt. */
+    e = fixture(&memory);
+    assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1));
+    memory.snapshot.world_context = UINT64_C(0x400000);
+    memory.snapshot.run = 9; memory.snapshot.flight = 11; memory.snapshot.flags = 0;
+    writes = memory.writes;
+    assert(hw_engine_tick(e));
+    assert(!hw_engine_has_pending_restore(e) && !hw_engine_is_active(e) && !hw_engine_is_fly_active(e));
+    assert(memory.snapshot.run == 9 && memory.snapshot.flight == 11 && memory.writes == writes);
+    hw_engine_destroy(e);
+
+    /* A transition between the multiplier guard and the first field's write
+     * is not an uncertain write. Restore a previously owned multiplier, or
+     * preserve the client's fresh reset values, without a permanent debt. */
+    for (unsigned reset = 0; reset < 2; ++reset) {
+        e = fixture(&memory);
+        assert(hw_engine_set_speed(e, 2));
+        writes = memory.writes;
+        transition_write_guard_visit = 0;
+        transition_write_guard_reset = reset != 0;
+        memory.before_snapshot = transition_at_write_guard;
+        assert(!hw_engine_set_speed(e, 3));
+        memory.before_snapshot = NULL;
+        assert(hw_engine_is_ready(e) && !hw_engine_is_active(e) && !hw_engine_has_pending_restore(e));
+        assert(!e->speed_uncertain);
+        assert(memory.snapshot.run == (reset ? 9 : 7) && memory.snapshot.flight == (reset ? 11 : 7));
+        assert(memory.writes == writes + (reset ? 0 : 2));
+        hw_engine_destroy(e);
+    }
+
+    /* Churning roots cannot establish a replacement. Keep pending ownership
+     * until two independent current snapshots agree. */
+    e = fixture(&memory);
+    assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1));
+    memory.snapshot.world_context = UINT64_C(0x400000);
+    memory.before_snapshot = churn_recovery_snapshot;
+    writes = memory.writes;
+    assert(hw_engine_tick(e));
+    assert(!hw_engine_is_ready(e) && hw_engine_has_pending_restore(e));
+    assert(memory.writes == writes);
+    memory.before_snapshot = NULL;
+    memory.snapshot.movement += UINT64_C(0x300000);
+    assert(hw_engine_tick(e));
+    assert(hw_engine_is_ready(e) && !hw_engine_has_pending_restore(e) && memory.writes == writes);
+    hw_engine_destroy(e);
+
+    /* A truly uncertain partial write remains protected for a retained owner.
+     * Retirement is allowed only once a different current owner is verified. */
+    e = fixture(&memory);
+    assert(hw_engine_set_speed(e, 2));
+    e->speed_uncertain = true; e->speed_restore = true;
+    memory.snapshot.world_context = UINT64_C(0x400000);
+    memory.snapshot.run = 9;
+    assert(hw_engine_tick(e) && hw_engine_has_speed_pending_restore(e));
+    assert(memory.snapshot.run == 9);
+    memory.snapshot.movement += UINT64_C(0x200000);
+    writes = memory.writes;
+    assert(hw_engine_detach(e) && !hw_engine_is_attached(e));
+    assert(memory.writes == writes);
+    hw_engine_destroy(e);
+
+    /* Find and Detach must also resolve a transition before refusing cleanup,
+     * even if the regular UI tick has not observed it yet. */
+    for (unsigned detach = 0; detach < 2; ++detach) {
+        e = fixture(&memory);
+        assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1));
+        memory.snapshot.guid[0]++;
+        writes = memory.writes;
+        assert(detach ? hw_engine_detach(e) : hw_engine_discover(e, NULL, NULL));
+        assert(!hw_engine_has_pending_restore(e) && memory.writes == writes);
+        hw_engine_destroy(e);
+    }
 }
 
 /* Sparse memory fixtures exercise the real resolver, including cache decoding,
@@ -953,6 +1157,7 @@ int main(void) {
     speed_restoration();
     teleport_guards();
     flight_and_identity();
+    transition_recovery();
     midnight_resolver_core();
     midnight_resolver_edges();
     forever_resolver_core();
