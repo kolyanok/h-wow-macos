@@ -155,6 +155,8 @@ struct HWEngine {
     bool fly_ready, fly_active, fly_owns_write, fly_airborne, fly_withdrawn;
     unsigned missing_context_ticks;
     bool world_recovery;
+    bool reads_suspended;
+    bool suspended_speed_ready, suspended_climb_ready, suspended_fly_ready;
     bool observed_world_scope;
     uint32_t observed_map;
     uint64_t observed_parent[2];
@@ -1253,6 +1255,7 @@ static void drop_connection(HWEngine *e) {
     e->fly_airborne = false;
     e->missing_context_ticks = 0;
     e->world_recovery = false;
+    e->reads_suspended = false;
     e->observed_world_scope = false;
     e->observed_map = 0;
     memset(e->observed_parent, 0, sizeof(e->observed_parent));
@@ -1401,6 +1404,21 @@ static void pause_all_effects(HWEngine *e) {
     e->ready = e->climb_ready = e->fly_ready = false;
 }
 
+static void suspend_unavailable_reads(HWEngine *e) {
+    /* A missing observation does not revoke an already applied feature or
+     * create cleanup ownership. Keep user intent intact until a stable scope
+     * proves whether this is merely a read gap or an actual world handoff. */
+    if (!e->reads_suspended) {
+        e->suspended_speed_ready = e->ready;
+        e->suspended_climb_ready = e->climb_ready;
+        e->suspended_fly_ready = e->fly_ready;
+    }
+    e->reads_suspended = true;
+    e->world_recovery = true;
+    e->ready = e->climb_ready = e->fly_ready = false;
+    invalidate_position_scope(e);
+}
+
 static bool bind_recovered_player(HWEngine *e, const Hw70938Player *player, const HWWorldScope *scope) {
     if (!e->profile || player->preferredVtable != e->profile->movementVtable
         || player->movement > UINT64_MAX - e->profile->runOffset) return false;
@@ -1429,6 +1447,7 @@ static bool bind_recovered_player(HWEngine *e, const Hw70938Player *player, cons
     e->fly_withdrawn = false;
     e->missing_context_ticks = 0;
     e->world_recovery = false;
+    e->reads_suspended = false;
     observe_world_scope(e, &confirmed_scope);
     return true;
 }
@@ -1454,7 +1473,9 @@ static bool recover_world_transition(HWEngine *e) {
     bool scope_read = world_scope(e, &first, &first_scope);
     bool changed = !same_generation || (scope_read && e->observed_world_scope
         && !observed_scope_matches(e, &first_scope));
-    if (changed || e->world_recovery) {
+    if (changed && (!e->world_recovery || e->reads_suspended)) {
+        suspend_unavailable_reads(e);
+    } else if (e->world_recovery && !e->reads_suspended) {
         e->world_recovery = true;
         pause_all_effects(e);
         invalidate_position_scope(e);
@@ -1477,8 +1498,18 @@ static bool recover_world_transition(HWEngine *e) {
         observe_world_scope(e, &second_scope);
         return false;
     }
+    if (e->reads_suspended && same_generation && observed_scope_matches(e, &second_scope)) {
+        e->ready = e->suspended_speed_ready;
+        e->climb_ready = e->suspended_climb_ready;
+        e->fly_ready = e->suspended_fly_ready;
+        e->reads_suspended = e->world_recovery = false;
+        e->missing_context_ticks = 0;
+        message(e, "Персонаж найден. Можно включать режимы движения.");
+        return true;
+    }
     bool retained_owner = player_storage_matches(&e->player, &second);
     e->world_recovery = true;
+    e->reads_suspended = false;
     pause_all_effects(e);
     invalidate_position_scope(e);
     clear_candidates(e);
@@ -1551,6 +1582,7 @@ int hw_engine_discover(HWEngine *e, HWProgressCallback callback, void *context) 
     e->fly_ready = false;
     e->missing_context_ticks = 0;
     e->world_recovery = false;
+    e->reads_suspended = false;
     e->player_bound = false;
     if (!target_guard(e, true)) return message(e, "Процесс игры изменился. Подключись ещё раз.");
     Hw70938Player player = {0};
@@ -1890,6 +1922,7 @@ int hw_engine_set_speed(HWEngine *e, float multiplier) {
 
 int hw_engine_disable(HWEngine *e) {
     if (!e) return 0;
+    if (e->reads_suspended) e->active = false;
     if (recover_world_transition(e) && e->world_recovery && e->owns_write) return 0;
     if (!e->owns_write) {
         e->active = false;
@@ -1925,7 +1958,7 @@ int hw_engine_tick(HWEngine *e) {
         drop_connection(e);
         return message(e, ended ? "Игра закрыта. Выбери запущенный клиент." : "Процесс игры изменился. Эффекты выключены.");
     }
-    if (recover_world_transition(e)) return !hw_engine_has_pending_restore(e);
+    if (recover_world_transition(e) && e->world_recovery) return !hw_engine_has_pending_restore(e);
     refresh_position_scope_tick(e);
     bool speed_pending = e->owns_write && !e->active;
     bool climb_pending = e->climb_owns_write && !e->climb_active;
@@ -1949,8 +1982,7 @@ int hw_engine_tick(HWEngine *e) {
                 /* A changing cache/read is not proof of another character.
                  * Permit a short read-only retry window before pausing. */
                 if (++e->missing_context_ticks < 3) return 1;
-                pause_all_effects(e);
-                e->world_recovery = true;
+                suspend_unavailable_reads(e);
                 return message(e, "Данные персонажа временно недоступны. Ожидаю подтверждения возврата настроек.");
             }
             e->missing_context_ticks = 0;
@@ -2009,6 +2041,7 @@ int hw_engine_tick(HWEngine *e) {
 
 int hw_engine_detach(HWEngine *e) {
     if (!e) return 0;
+    if (e->reads_suspended) e->active = e->climb_active = e->fly_active = false;
     if (recover_world_transition(e) && e->world_recovery
         && (e->owns_write || e->climb_owns_write || e->fly_owns_write)) return 0;
     HWCleanupResult cleaned = restore_owned(e);
@@ -2051,6 +2084,7 @@ int hw_engine_has_fly_pending_restore(const HWEngine *e) { return e && e->fly_ow
 int hw_engine_set_fly(HWEngine *e, int enabled) {
     if (!e) return 0;
     if (!enabled) {
+        if (e->reads_suspended) e->fly_active = false;
         if (recover_world_transition(e) && e->world_recovery && e->fly_owns_write) return 0;
         HWCleanupResult cleaned = restore_fly_owned(e);
         e->fly_active = false;
@@ -2095,6 +2129,7 @@ int hw_engine_set_fly(HWEngine *e, int enabled) {
 int hw_engine_set_climb(HWEngine *e, int enabled) {
     if (!e) return 0;
     if (!enabled) {
+        if (e->reads_suspended) e->climb_active = false;
         if (recover_world_transition(e) && e->world_recovery && e->climb_owns_write) return 0;
         HWCleanupResult cleaned = restore_climb_owned(e);
         e->climb_active = false;
@@ -2691,18 +2726,71 @@ static void world_transition_fixtures(void) {
         && target.climb_writes == climb_writes && e->player.player == target.player.player);
     assert(hw_engine_detach(e)); hw_engine_destroy(e);
 
-    /* Missing or disagreeing roots cannot authorize retirement or a write. A
-     * surviving owner is cleaned up only once a stable world returns. */
+    /* A long read gap is observation loss, not an Off request. Resuming the
+     * identical world keeps all applied features and performs no writes. */
+    e = fixture_engine(&target);
+    assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1) && hw_engine_set_climb(e, 1));
+    speed_writes = target.speed_writes; fly_writes = target.fly_writes;
+    climb_writes = target.climb_writes;
+    target.unstable = true;
+    assert(hw_engine_tick(e) && hw_engine_tick(e));
+    assert(!hw_engine_tick(e) && e->reads_suspended && !hw_engine_has_pending_restore(e));
+    assert(hw_engine_tick(e) && hw_engine_tick(e) && hw_engine_tick(e));
+    assert(!hw_engine_is_ready(e) && e->suspended_speed_ready && e->suspended_climb_ready
+        && e->suspended_fly_ready);
+    assert(target.speed_writes == speed_writes && target.fly_writes == fly_writes
+        && target.climb_writes == climb_writes);
+    target.unstable = false;
+    assert(hw_engine_tick(e) && hw_engine_is_ready(e) && !hw_engine_has_pending_restore(e));
+    assert(hw_engine_is_active(e) && hw_engine_is_fly_active(e) && hw_engine_is_climb_active(e));
+    assert(target.speed_writes == speed_writes && target.fly_writes == fly_writes
+        && target.climb_writes == climb_writes && !e->reads_suspended);
+    assert(hw_engine_detach(e)); hw_engine_destroy(e);
+
+    /* Off during a gap is a real pending request, never resumed as active.
+     * Other features keep their intent and no boost/permission is reapplied. */
     e = fixture_engine(&target);
     assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1));
     speed_writes = target.speed_writes; fly_writes = target.fly_writes;
     target.unstable = true;
-    assert(hw_engine_tick(e) && hw_engine_tick(e));
-    assert(!hw_engine_tick(e) && hw_engine_has_pending_restore(e));
-    assert(target.speed_writes == speed_writes && target.fly_writes == fly_writes);
+    assert(hw_engine_tick(e) && hw_engine_tick(e) && !hw_engine_tick(e));
+    assert(!hw_engine_set_fly(e, 0) && hw_engine_has_fly_pending_restore(e));
+    assert(hw_engine_is_active(e) && !hw_engine_is_fly_active(e));
     target.unstable = false;
-    assert(hw_engine_tick(e) && hw_engine_is_ready(e) && !hw_engine_has_pending_restore(e));
-    assert(!hw_engine_is_active(e) && !hw_engine_is_fly_active(e));
+    assert(hw_engine_tick(e) && hw_engine_is_active(e) && !hw_engine_is_fly_active(e));
+    assert(!hw_engine_has_pending_restore(e) && target.speed_writes == speed_writes
+        && target.fly_writes == fly_writes + 1 && !(fixture_flags(&target) & HW_CAN_FLY));
+    assert(hw_engine_detach(e)); hw_engine_destroy(e);
+
+    e = fixture_engine(&target);
+    assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1));
+    target.unstable = true;
+    assert(hw_engine_tick(e) && hw_engine_tick(e) && !hw_engine_tick(e));
+    assert(!hw_engine_disable(e) && hw_engine_has_speed_pending_restore(e));
+    target.fail_speed_write = true;
+    target.unstable = false;
+    assert(!hw_engine_tick(e) && hw_engine_has_speed_pending_restore(e));
+    assert(!hw_engine_is_active(e) && hw_engine_is_fly_active(e));
+    target.fail_speed_write = false;
+    assert(hw_engine_tick(e) && !hw_engine_has_pending_restore(e));
+    assert(!hw_engine_is_active(e) && hw_engine_is_fly_active(e));
+    assert(fixture_word(&target, 0x23c) == float_word(7));
+    assert(hw_engine_detach(e)); hw_engine_destroy(e);
+
+    /* One provisional changed root followed by churn is not a confirmed world
+     * transition. If the original full scope returns, intent resumes unchanged. */
+    e = fixture_engine(&target);
+    assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1));
+    uint64_t original_context = target.player.objectContext;
+    target.player.objectContext += 0x1000;
+    target.change_context_identity_read = target.identity_reads + 2;
+    speed_writes = target.speed_writes; fly_writes = target.fly_writes;
+    assert(recover_world_transition(e) && e->reads_suspended && e->owns_write
+        && !hw_engine_has_pending_restore(e) && hw_engine_is_active(e));
+    target.player.objectContext = original_context;
+    assert(hw_engine_tick(e) && hw_engine_is_ready(e) && hw_engine_is_active(e)
+        && hw_engine_is_fly_active(e) && !hw_engine_has_pending_restore(e));
+    assert(target.speed_writes == speed_writes && target.fly_writes == fly_writes);
     assert(hw_engine_detach(e)); hw_engine_destroy(e);
 
     e = fixture_engine(&target);
@@ -2710,9 +2798,11 @@ static void world_transition_fixtures(void) {
     target.player.objectContext += 0x1000;
     target.change_context_identity_read = target.identity_reads + 2;
     speed_writes = target.speed_writes;
-    assert(recover_world_transition(e) && e->owns_write && hw_engine_has_pending_restore(e)
-        && !hw_engine_is_active(e) && target.speed_writes == speed_writes);
+    assert(recover_world_transition(e) && e->owns_write && e->reads_suspended
+        && !hw_engine_has_pending_restore(e) && hw_engine_is_active(e)
+        && target.speed_writes == speed_writes);
     assert(hw_engine_tick(e) && hw_engine_is_ready(e) && !hw_engine_has_pending_restore(e));
+    assert(!hw_engine_is_active(e));
     assert(hw_engine_detach(e)); hw_engine_destroy(e);
 
     e = fixture_engine(&target);
@@ -2720,8 +2810,9 @@ static void world_transition_fixtures(void) {
     target.player.objectContext += 0x1000;
     target.hash_changed = true;
     speed_writes = target.speed_writes;
-    assert(recover_world_transition(e) && e->owns_write && hw_engine_has_pending_restore(e)
-        && !hw_engine_is_active(e) && target.speed_writes == speed_writes);
+    assert(recover_world_transition(e) && e->owns_write && e->reads_suspended
+        && !hw_engine_has_pending_restore(e) && hw_engine_is_active(e)
+        && target.speed_writes == speed_writes);
     target.hash_changed = false;
     assert(hw_engine_tick(e) && hw_engine_is_ready(e) && !hw_engine_has_pending_restore(e));
     assert(hw_engine_detach(e)); hw_engine_destroy(e);

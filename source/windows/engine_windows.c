@@ -126,6 +126,14 @@ static bool same_movement_owner(const HWSnapshot *a, const HWSnapshot *b) {
         && a->descriptor == b->descriptor;
 }
 
+/* Container storage can move without replacing the player or changing worlds.
+ * Preserve effects only when the physical allocation generation and actual
+ * world/map/transport scope remain identical. */
+static bool same_effect_scope(const HWSnapshot *a, const HWSnapshot *b) {
+    return same_movement_owner(a, b) && a->world_context == b->world_context
+        && a->map == b->map && !memcmp(a->transport, b->transport, sizeof(a->transport));
+}
+
 static bool process_alive(const HWEngine *e) {
 #ifdef HW_WINDOWS_ENGINE_TEST
     if (e && e->test) return e->test->alive;
@@ -567,8 +575,6 @@ static void suspend_scope(HWEngine *e) {
     if (!e->recovering_scope) invalidate_position(e);
     e->recovering_scope = true;
     e->ready = false;
-    if (e->speed_active) e->speed_restore = true;
-    if (e->fly_active) e->fly_restore = true;
 }
 
 /* A missing read is not proof that an owned allocation disappeared. Wait for
@@ -582,6 +588,7 @@ static bool recover_scope(HWEngine *e) {
         || !same_player(&first, &second) || first.map != second.map
         || memcmp(first.transport, second.transport, sizeof(first.transport))) return false;
     bool retained = same_movement_owner(&e->bound, &second);
+    bool unchanged = same_effect_scope(&e->bound, &second);
     if (!retained) {
         e->speed_active = e->speed_restore = e->speed_uncertain = false;
         e->fly_active = e->fly_restore = e->fly_withdrawn = false;
@@ -590,11 +597,19 @@ static bool recover_scope(HWEngine *e) {
         e->original_flight = second.flight;
         e->written_run = e->written_flight = 0;
         e->previous_run = e->previous_flight = 0;
+    } else if (!unchanged) {
+        if (e->speed_active) e->speed_restore = true;
+        if (e->fly_active) e->fly_restore = true;
     }
     e->bound = second;
     e->position_read = false;
     e->recovering_scope = false;
     e->ready = true;
+    if (unchanged) {
+        message(e, "Чтение персонажа восстановлено. Текущие настройки движения сохранены.",
+                "Character reads restored. Existing movement settings are unchanged.");
+        return true;
+    }
     message(e, retained && (e->speed_restore || e->fly_restore)
                 ? "Связь после перехода восстановлена. Выключаю собственные изменения движения."
                 : "Связь после перехода восстановлена. Функции выключены; считай позицию заново.",

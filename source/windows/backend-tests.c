@@ -351,7 +351,7 @@ static void transition_recovery(void) {
     memory.snapshot.world_context = UINT64_C(0x400000);
     writes = memory.writes;
     assert(!hw_engine_read_position(e, &after));
-    assert(!hw_engine_is_ready(e) && hw_engine_has_pending_restore(e));
+    assert(!hw_engine_is_ready(e) && hw_engine_is_active(e) && hw_engine_is_fly_active(e));
     assert(memory.writes == writes);
     assert(hw_engine_tick(e));
     assert(hw_engine_is_ready(e) && !hw_engine_is_active(e) && !hw_engine_is_fly_active(e));
@@ -362,8 +362,8 @@ static void transition_recovery(void) {
     assert(hw_engine_discover(e, NULL, NULL));
     hw_engine_destroy(e);
 
-    /* Loading gaps retain the ownership obligation; an invalid or unreadable
-     * root must never make the UI forget active writes or use old pointers. */
+    /* Loading gaps retain ownership without inventing an off request. An
+     * explicit user Off during the gap must still be honored on recovery. */
     e = fixture(&memory);
     assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1));
     uintptr_t movement = memory.snapshot.movement;
@@ -371,10 +371,12 @@ static void transition_recovery(void) {
     writes = memory.writes;
     assert(hw_engine_tick(e));
     uint64_t suspended_generation = e->generation;
-    assert(!hw_engine_is_ready(e) && hw_engine_has_pending_restore(e));
+    assert(!hw_engine_is_ready(e) && hw_engine_is_active(e) && hw_engine_is_fly_active(e));
+    assert(!hw_engine_has_pending_restore(e));
     assert(hw_engine_tick(e) && e->generation == suspended_generation);
     assert(!hw_engine_discover(e, NULL, NULL));
     assert(!hw_engine_disable(e) && !hw_engine_set_fly(e, 0));
+    assert(hw_engine_has_speed_pending_restore(e) && hw_engine_has_fly_pending_restore(e));
     assert(memory.writes == writes && e->recovering_scope);
     memory.snapshot.movement = movement;
     assert(hw_engine_tick(e));
@@ -382,6 +384,90 @@ static void transition_recovery(void) {
     assert(!hw_engine_is_active(e) && !hw_engine_is_fly_active(e));
     assert(memory.snapshot.run == 7 && memory.snapshot.flight == 7 && memory.snapshot.flags == 0);
     hw_engine_destroy(e);
+
+    /* A transient unavailable read followed by the same verified effect
+     * scope must not switch active speed/flight off or issue any writes. */
+    e = fixture(&memory);
+    assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1));
+    assert(hw_engine_read_position(e, &before));
+    movement = memory.snapshot.movement;
+    writes = memory.writes;
+    memory.snapshot.movement = 0;
+    assert(hw_engine_tick(e) && !hw_engine_is_ready(e));
+    assert(hw_engine_is_active(e) && hw_engine_is_fly_active(e) && !hw_engine_has_pending_restore(e));
+    memory.snapshot.movement = movement;
+    assert(hw_engine_tick(e) && hw_engine_is_ready(e));
+    assert(hw_engine_is_active(e) && hw_engine_is_fly_active(e) && !hw_engine_has_pending_restore(e));
+    assert(memory.snapshot.run == 14 && memory.snapshot.flight == 14
+           && memory.snapshot.flags == fixture_profile.can_fly_mask && memory.writes == writes);
+    assert(!e->position_read && e->generation != before.generation);
+    hw_engine_destroy(e);
+
+    /* Turning only speed off during an unavailable read remains an explicit
+     * cleanup request. It must not incidentally turn flight off on resume. */
+    e = fixture(&memory);
+    assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1));
+    movement = memory.snapshot.movement;
+    memory.snapshot.movement = 0;
+    assert(hw_engine_tick(e) && !hw_engine_is_ready(e));
+    assert(!hw_engine_disable(e));
+    assert(hw_engine_has_speed_pending_restore(e) && !hw_engine_has_fly_pending_restore(e));
+    memory.snapshot.movement = movement;
+    writes = memory.writes;
+    assert(hw_engine_tick(e) && hw_engine_is_ready(e));
+    assert(!hw_engine_is_active(e) && !hw_engine_has_pending_restore(e) && hw_engine_is_fly_active(e));
+    assert(memory.snapshot.run == 7 && memory.snapshot.flight == 7
+           && memory.snapshot.flags == fixture_profile.can_fly_mask && memory.writes == writes + 2);
+    hw_engine_destroy(e);
+
+    /* Object-manager/slot storage relocation is not a new player lifetime.
+     * Keep active effects only with the same known allocation generation,
+     * descriptor, world, map and transport; rebind the verified containers. */
+    for (unsigned container = 0; container < 3; ++container) {
+        e = fixture(&memory);
+        memory.snapshot.object_handle = 55; memory.snapshot.handle_flags = 77;
+        memory.snapshot.descriptor = UINT64_C(0x450000);
+        memory.snapshot.object_manager = UINT64_C(0x460000);
+        memory.snapshot.handle_slot = UINT64_C(0x470000);
+        assert(hw_engine_discover(e, NULL, NULL));
+        assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1));
+        writes = memory.writes;
+        if (container != 1) memory.snapshot.object_manager += UINT64_C(0x10000);
+        if (container != 0) memory.snapshot.handle_slot += UINT64_C(0x10000);
+        assert(hw_engine_tick(e) && hw_engine_is_ready(e));
+        assert(hw_engine_is_active(e) && hw_engine_is_fly_active(e) && !hw_engine_has_pending_restore(e));
+        assert(e->bound.object_manager == memory.snapshot.object_manager
+               && e->bound.handle_slot == memory.snapshot.handle_slot && memory.writes == writes);
+        hw_engine_destroy(e);
+    }
+
+    /* Identical-scope recovery does not cancel a genuine partial-write debt,
+     * and normal game revocation still wins without reapplying permission. */
+    for (unsigned revoke = 0; revoke < 3; ++revoke) {
+        e = fixture(&memory);
+        assert(hw_engine_set_speed(e, 2) && hw_engine_set_fly(e, 1));
+        if (!revoke) { e->speed_uncertain = true; e->speed_restore = true; memory.snapshot.run = 9; }
+        movement = memory.snapshot.movement;
+        memory.snapshot.movement = 0;
+        assert(hw_engine_tick(e) && !hw_engine_is_ready(e));
+        if (revoke == 1) memory.snapshot.flags &= ~fixture_profile.can_fly_mask;
+        if (revoke == 2) memory.snapshot.run = 9;
+        memory.snapshot.movement = movement;
+        writes = memory.writes;
+        assert(hw_engine_tick(e) && hw_engine_is_ready(e));
+        if (!revoke) {
+            assert(hw_engine_has_speed_pending_restore(e) && memory.snapshot.run == 9);
+            assert(hw_engine_is_fly_active(e));
+        } else if (revoke == 1) {
+            assert(!hw_engine_is_fly_active(e) && hw_engine_fly_was_withdrawn(e));
+            assert(hw_engine_is_active(e) && memory.writes == writes);
+        } else {
+            assert(!hw_engine_is_active(e) && !hw_engine_has_pending_restore(e));
+            assert(hw_engine_is_fly_active(e) && memory.snapshot.run == 9 && memory.snapshot.flight == 7);
+            assert(memory.writes == writes + 1); /* Restore only the remaining owned field. */
+        }
+        hw_engine_destroy(e);
+    }
 
     /* A different verified current allocation never receives the previous
      * allocation's original speed or flight permission. No stale writes. */
@@ -474,7 +560,7 @@ static void transition_recovery(void) {
     memory.before_snapshot = churn_recovery_snapshot;
     writes = memory.writes;
     assert(hw_engine_tick(e));
-    assert(!hw_engine_is_ready(e) && hw_engine_has_pending_restore(e));
+    assert(!hw_engine_is_ready(e) && hw_engine_is_active(e) && hw_engine_is_fly_active(e));
     assert(memory.writes == writes);
     memory.before_snapshot = NULL;
     memory.snapshot.movement += UINT64_C(0x300000);

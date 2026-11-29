@@ -27,7 +27,7 @@ The catalog shows the verified current map while connected, including map ID 0. 
 
 Add, edit and delete destinations in the interface. Personal points and overrides of bundled entries are stored atomically in `%APPDATA%\H-WoW\teleports.json`. Deleted bundled entries are recorded as overrides; the original 99-record resource remains unchanged. Updates and runtime-cache replacement preserve these edits. The macOS equivalent is `~/Library/Application Support/H-WoW/teleports.json`.
 
-Read the current position once before the first teleport. A confirmed same-map teleport refreshes its position token automatically and retains saved session slots. A changed world, character or map invalidates old coordinate tokens. World-transition recovery distinguishes temporarily missing data from a confirmed replacement and never writes through a stale player address. Features may switch off during recovery; enable them again after the current player is ready.
+Read the current position once before the first teleport. A confirmed same-map teleport refreshes its position token automatically and retains saved session slots. A changed world, character or map invalidates old coordinate tokens. World-transition recovery distinguishes temporarily missing data from a confirmed replacement and never writes through a stale player address. A temporary read gap followed by the same confirmed owner, world, map and transport-parent scope preserves enabled features without rewriting their fields. A confirmed world/map/parent replacement switches the old scope off; enable features again after the current player is ready. Genuine partial-write cleanup and an explicit user Off request are still completed rather than cancelled.
 
 ## Build
 

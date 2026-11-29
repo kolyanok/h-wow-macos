@@ -11,7 +11,7 @@ Supported exact profiles:
 
 Other executable hashes are rejected. Wall climb is unavailable. The source build defaults to read-only; this release-candidate package is explicitly built with experimental writes enabled. The user reported working earlier test builds, but this does not establish every feature/server combination or ban protection. Previous Firestorm testing reported disconnect/ban when speedhack was combined with a flying mount.
 
-Select a process explicitly, connect, then choose a feature. The application does not connect or enable movement functions automatically. If a world transition replaces the character's memory scope, old state is invalidated without using stale addresses; re-enable features after recovery if they switched off.
+Select a process explicitly, connect, then choose a feature. The application does not connect or enable movement functions automatically. A temporary read gap that returns to the same confirmed owner/world/map/transport-parent scope preserves enabled features without rewriting their fields. If a real transition replaces that scope, old state is switched off without using stale addresses; re-enable features after recovery. Actual partial-write cleanup and an explicit Off request are not cancelled.
 
 The connected teleport list follows the current map. Use Add, Edit or Delete to keep personal destinations or override bundled entries. Changes are saved in `%APPDATA%\H-WoW\teleports.json`, separately from the EXE/cache, and survive updates. The original bundled destinations are retained as the base catalog.
 

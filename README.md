@@ -40,7 +40,7 @@ Both English and Russian destination names remain searchable in either interface
 - Russian and English destination search, category filters and map filters.
 - Add, edit and delete permanent personal teleport destinations. Changes to bundled destinations are stored as user overrides; a bundled destination can be restored to its default.
 - Personal catalog changes are stored outside the application, so replacing the app or the Windows EXE preserves them.
-- After a verified world transition, movement effects stop and the current character can be found again. Temporary loading states keep restoration pending until the character can be verified.
+- After a verified world transition, movement effects stop and the current character can be found again. A temporary read gap preserves enabled modes when the same character and world scope are confirmed again; it does not reapply revoked permissions or overwrite game changes.
 - Attempts to restore its movement changes when disabled, disconnected or closed normally.
 
 The tool reads and writes the selected running game process. It does not modify installed game files or launch the game.
@@ -81,7 +81,7 @@ The per-user file is `~/Library/Application Support/H-WoW/teleports.json` on mac
 - Saved positions belong to the current character/map session and reset when that context changes.
 - The three temporary session slots are separate from permanent catalog destinations.
 - Movement restoration can require landing or a retry. Force-quitting cannot run cleanup. Teleports are never rolled back on exit.
-- Catalog coordinates retain their database provenance; every destination has not been tested live on each server.
+- Bundled catalog coordinates retain their database provenance; every destination has not been tested live on each server. Personal edits and custom coordinates are user supplied.
 
 ## Build and test
 
