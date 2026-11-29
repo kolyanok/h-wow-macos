@@ -31,9 +31,9 @@ def main() -> None:
         raise ValueError('Missing application payload')
     ddf = ['.OPTION EXPLICIT', '.Set CabinetNameTemplate=payload.cab', '.Set DiskDirectoryTemplate=..',
            '.Set Cabinet=on', '.Set Compress=on', '.Set CompressionType=MSZIP',
-           '.Set MaxDiskSize=0', '.Set MaxCabinetSize=0', '.Set MaxFolderSize=0']
+           '.Set MaxDiskSize=0', '.Set MaxCabinetSize=0']
     ddf += [e['member'] for e in entries]
-    (inputs / 'payload.ddf').write_text('\r\n'.join(ddf) + '\r\n', encoding='ascii')
+    (inputs / 'payload.ddf').write_bytes(('\r\n'.join(ddf) + '\r\n').encode('ascii'))
     subprocess.run(['makecab.exe', '/F', 'payload.ddf'], cwd=inputs, check=True)
     cabinet = work / 'payload.cab'
     if not cabinet.is_file():
