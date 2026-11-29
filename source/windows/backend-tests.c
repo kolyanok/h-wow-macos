@@ -572,7 +572,7 @@ static void forever_flight_core(void) {
     assert(hw_engine_set_fly(f.engine, 1));
     assert(hw_engine_is_fly_active(f.engine));
     assert(movement_u32(&f, 0x190) == UINT32_C(0x80800000));       /* only byte +2 bit 7 changed */
-    assert(f.movement[0x190] == 0 && f.movement[0x191] == 0 && f.movement[0x193] == 0);
+    assert(f.movement[0x190] == 0 && f.movement[0x191] == 0 && f.movement[0x193] == 0x80); /* ground bit lives in byte 3 */
     unsigned writes = f.memory.writes;
 
     /* Airborne with input held: clearing must wait and write nothing. */
