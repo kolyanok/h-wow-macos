@@ -538,7 +538,7 @@ static void forever_resolver_core(void) {
     raw_must_reject(&f); /* Movement vtable mismatch. */
     forever_fixture(&f);
     f.mutate_address = RAW_BASE + f.profile.world_context_rva;
-    f.mutate_visit = 7; /* The confirmation pass re-reads the world slot and must see the same value. */
+    f.mutate_visit = 2; /* The re-read of the world slot inside the first pass must see the same value. */
     f.mutate_bytes = f.globals;
     f.mutate_offset = 0;
     f.mutate_value = RAW_CONTEXT + 0x100;
