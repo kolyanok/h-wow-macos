@@ -133,11 +133,11 @@ static const HWWindowsClientProfile hw_windows_forever_70888 = {
     .guid_offset = 0x10,
     .position_offset = 0x20, .run_speed_offset = 0x23c, .flight_speed_offset = 0x250,
     .flags_offset = 0x190, .transport_offset = 0x10, .transport_size = 16,
-    /* ARM64 70888: positionInputMask = 0xff | bit21 | bit22, positionForbiddenMask = bit11 | bit12.
+    /* ARM64 70888: positionInputMask = 0xff | bit21 | bit22 (0x6000ff), positionForbiddenMask = bit11 | bit12 (0x1800).
      * Teleport requires all of them clear; the spline-active bit is not modelled here (mask 0). */
-    .moving_mask = UINT32_C(0xc018ff),
+    .moving_mask = UINT32_C(0x6018ff),   /* 0xff | 1<<21 | 1<<22 | 1<<11 | 1<<12 */
     .can_fly_mask = UINT32_C(1) << 23, .airborne_mask = UINT32_C(1) << 24,
-    .landing_ground_mask = UINT32_C(1) << 31, .landing_input_mask = UINT32_C(0xc000c0),
+    .landing_ground_mask = UINT32_C(1) << 31, .landing_input_mask = UINT32_C(0x6000c0), /* 1<<6 | 1<<7 | 1<<21 | 1<<22 */
     .landing_busy_offset = 0x378, .landing_busy_mask = UINT32_C(0x200000),
     .landing_pitch_offset = 0x34, .landing_pitch_snapshot_offset = 0x1a8, .landing_cached_speed_offset = 0x234,
     .path_active_mask = 0

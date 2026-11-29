@@ -72,11 +72,11 @@ static void profile_and_bounds(void) {
     assert(hw_windows_forever_70888.position_offset == 0x20 && hw_windows_forever_70888.run_speed_offset == 0x23c
            && hw_windows_forever_70888.flight_speed_offset == 0x250 && hw_windows_forever_70888.flags_offset == 0x190);
     assert(hw_windows_forever_70888.transport_offset == 0x10 && hw_windows_forever_70888.transport_size == 16);
-    assert(hw_windows_forever_70888.moving_mask == UINT32_C(0xc018ff) && !hw_windows_forever_70888.path_active_mask);
+    assert(hw_windows_forever_70888.moving_mask == UINT32_C(0x6018ff) && !hw_windows_forever_70888.path_active_mask);
     /* Flight mirrors the ARM64 70888 profile: permission bit 23, flying bit 24, landing guards. */
     assert(hw_windows_forever_70888.flight_verified == hw_windows_forever_70888.speed_verified);
     assert(hw_windows_forever_70888.can_fly_mask == (UINT32_C(1) << 23) && hw_windows_forever_70888.airborne_mask == (UINT32_C(1) << 24));
-    assert(hw_windows_forever_70888.landing_ground_mask == (UINT32_C(1) << 31) && hw_windows_forever_70888.landing_input_mask == UINT32_C(0xc000c0));
+    assert(hw_windows_forever_70888.landing_ground_mask == (UINT32_C(1) << 31) && hw_windows_forever_70888.landing_input_mask == UINT32_C(0x6000c0));
     assert(hw_windows_forever_70888.landing_busy_offset == 0x378 && hw_windows_forever_70888.landing_busy_mask == UINT32_C(0x200000));
     assert(hw_windows_forever_70888.landing_pitch_offset == 0x34 && hw_windows_forever_70888.landing_pitch_snapshot_offset == 0x1a8
            && hw_windows_forever_70888.landing_cached_speed_offset == 0x234);
@@ -576,7 +576,7 @@ static void forever_flight_core(void) {
     unsigned writes = f.memory.writes;
 
     /* Airborne with input held: clearing must wait and write nothing. */
-    raw_u32(f.movement, 0x190, UINT32_C(0x81800000) | UINT32_C(0xc000c0));
+    raw_u32(f.movement, 0x190, UINT32_C(0x81800000) | UINT32_C(0x6000c0));
     assert(!hw_engine_set_fly(f.engine, 0));
     assert(hw_engine_has_fly_pending_restore(f.engine) && f.memory.writes == writes);
     assert(hw_engine_is_fly_airborne(f.engine));
